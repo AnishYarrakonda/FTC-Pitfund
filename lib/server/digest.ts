@@ -49,8 +49,13 @@ type DigestEmail = {
   byKind: Array<{ label: string; count: number }>
 }
 
+/** One edit an approved org made without review (decision D2 in docs/audits/repo-audit-2026-11-29.md). */
+type LiveChange = { label: string; path: string }
+
 export type DigestContent = {
   since: Date
+  liveChanges: LiveChange[]
+  liveChangesTotal: number
   newTeams: Array<{ id: string; number: number; name: string; place: string | null }>
   newTeamsTotal: number
   pendingCompanies: Array<{ id: string; name: string; applicant: string | null }>
@@ -81,7 +86,7 @@ export async function buildDigest(now = new Date()): Promise<DigestContent> {
   const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1))
   const activityActions = ACTIVITY.flatMap((a) => a.actions)
 
-  const [newTeams, companies, [counts], usage, activityRows, [people], statusRows, kindRows, [month]] = await Promise.all([
+  const [newTeams, companies, [counts], usage, activityRows, [people], statusRows, kindRows, [month], liveRows] = await Promise.all([
     db
       .select({ id: teams.id, number: teams.number, name: teams.name, location: teams.location, total: sql<number>`count(*) over ()::int` })
       .from(teams)
@@ -128,14 +133,51 @@ export async function buildDigest(now = new Date()): Promise<DigestContent> {
       .orderBy(desc(sql`count(*)`))
       .limit(8),
     db.select({ n: sql<number>`count(*)::int` }).from(emailOutbox).where(gte(emailOutbox.sentAt, monthStart)),
+    // Approved orgs edit their profiles without another review, so the name and the deck (what companies
+    // and the public page show first) are reported here instead. Orgs still in review are excluded: an
+    // admin looks at them anyway.
+    db
+      .select({
+        action: auditEvents.action,
+        entityId: auditEvents.entityId,
+        data: auditEvents.data,
+        teamNumber: teams.number,
+        teamName: teams.name,
+        total: sql<number>`count(*) over ()::int`,
+      })
+      .from(auditEvents)
+      .leftJoin(teams, and(eq(auditEvents.entityType, 'team'), eq(teams.id, auditEvents.entityId)))
+      .leftJoin(sponsors, and(eq(auditEvents.entityType, 'sponsor'), eq(sponsors.id, auditEvents.entityId)))
+      .where(
+        and(
+          gt(auditEvents.createdAt, dayAgo),
+          or(
+            eq(auditEvents.action, 'team.deck_updated'),
+            and(inArray(auditEvents.action, ['team.profile_updated', 'sponsor.profile_updated']), sql`${auditEvents.data} -> 'renamed' is not null`),
+          ),
+          or(and(eq(teams.status, 'approved'), isNull(teams.suspendedAt)), eq(sponsors.status, 'approved')),
+        ),
+      )
+      .orderBy(desc(auditEvents.createdAt))
+      .limit(LIST_LIMIT),
   ])
 
   const byAction = new Map(activityRows.map((r) => [r.action, Number(r.n)]))
   const byStatus = new Map(statusRows.map((r) => [r.status, Number(r.n)]))
   const activity = ACTIVITY.map((a) => ({ label: a.label, count: a.actions.reduce((sum, x) => sum + (byAction.get(x) ?? 0), 0) })).filter((a) => a.count > 0)
 
+  const liveChanges = liveRows.map((r): LiveChange => {
+    const renamed = r.data.renamed as { from: string; to: string } | undefined
+    if (r.action === 'sponsor.profile_updated') return { label: `${renamed?.to} renamed from “${renamed?.from}”`, path: `/admin/companies/${r.entityId}` }
+    const path = `/admin/teams/${r.entityId}`
+    if (r.action === 'team.deck_updated') return { label: `Team ${r.teamNumber} · ${r.teamName} uploaded a new deck`, path }
+    return { label: `Team ${r.teamNumber} renamed from “${renamed?.from}” to “${renamed?.to}”`, path }
+  })
+
   const content: DigestContent = {
     since,
+    liveChanges,
+    liveChangesTotal: Number(liveRows[0]?.total ?? 0),
     newTeams: newTeams.map((t) => ({ id: t.id, number: t.number, name: t.name, place: placeLabel(t) || null })),
     newTeamsTotal: Number(newTeams[0]?.total ?? 0),
     pendingCompanies: companies.map((c) => ({ id: c.id, name: c.name, applicant: c.applicant })),
@@ -183,6 +225,8 @@ export async function enqueueAdminDigest(now = new Date()) {
         reviewUrl: absoluteUrl('/admin'),
         newUsers: content.newUsers,
         activity: content.activity,
+        liveChanges: content.liveChanges.map((c) => ({ label: clip(c.label, 240), url: absoluteUrl(c.path) })),
+        liveChangesTotal: content.liveChangesTotal,
         email: content.email,
         warnAt: EMAIL_WARN_AT,
       },

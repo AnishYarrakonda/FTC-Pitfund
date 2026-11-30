@@ -327,6 +327,11 @@ const samples: Sample[] = [
       reviewUrl: url('/admin'),
       newUsers: 240,
       activity: [{ label: long(60), count: 999 }],
+      liveChanges: [
+        { label: long(240), url: url(`/admin/teams/${UUID}`) },
+        { label: `${LONG_NAME} renamed from “${LONG_NAME}”`.slice(0, 240), url: url(`/admin/companies/${UUID}`) },
+      ],
+      liveChangesTotal: 31,
       email: {
         sent24h: 97,
         limit: 100,

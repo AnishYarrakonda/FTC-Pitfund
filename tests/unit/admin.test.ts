@@ -2,7 +2,7 @@ import { and, eq, inArray, like } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 
 import type { TeamViewer } from '@/lib/server/authz'
-import { requireTeamMember } from '@/lib/server/authz'
+import { requireSponsorMember, requireTeamMember } from '@/lib/server/authz'
 import {
   approveCompany,
   deleteCompany,
@@ -23,7 +23,9 @@ import {
 import { approvalBlocker, approvePitch, getPitchReview, listPitchQueue, nextInQueue, rejectPitch, reviewCounts, sendBackPitch } from '@/lib/server/data/admin-review'
 import { searchPeople, searchTeams } from '@/lib/server/data/admin-directory'
 import { queryDirectorySponsor } from '@/lib/server/data/directory'
+import { updateCompanyProfile } from '@/lib/server/data/company'
 import { startPitch } from '@/lib/server/data/pitches'
+import { updateTeamProfile } from '@/lib/server/data/teams'
 import { queryPublicTeam } from '@/lib/server/data/public-team'
 import { getDb } from '@/lib/server/db'
 import { buildDigest, DIGEST_RECIPIENTS, EMAIL_WARN_AT, enqueueAdminDigest } from '@/lib/server/digest'
@@ -494,6 +496,51 @@ describe('the daily summary', () => {
       expect(busy.subject).toContain('83/100 emails')
       expect(calm.text).not.toContain('Resend Pro')
       expect(busy.text).toContain('Resend Pro')
+    }),
+  )
+})
+
+describe('live edits in the daily summary', () => {
+  it(
+    'lists approved orgs that renamed themselves or uploaded a new deck, and nothing else',
+    dbTest(async () => {
+      const now = new Date(Date.now() + 1000)
+      const before = (await buildDigest(now)).liveChangesTotal
+      const teamProfile = (name: string) => ({ name, location: 'Austin, Texas', summary: null, website: null, instagram: null })
+
+      const team = await createTeam({ name: 'Old Gears' })
+      const coach = await createUser()
+      await addTeamMember(team.id, coach.id, 'owner')
+      const teamViewer = await requireTeamMember({ viewer: await loadViewer(coach.id) })
+      await updateTeamProfile(teamViewer, teamProfile('Old Gears')) // saved, not renamed
+      await updateTeamProfile(teamViewer, teamProfile('New Gears'))
+      await getDb().insert(auditEvents).values({ actorId: coach.id, action: 'team.deck_updated', entityType: 'team', entityId: team.id, data: { pages: 3, bytes: 1000 } })
+
+      // A team still in review is looked at anyway, so its edits aren't news.
+      const pending = await createTeam({ status: 'pending', name: 'Draft Bots' })
+      const pendingCoach = await createUser()
+      await addTeamMember(pending.id, pendingCoach.id, 'owner')
+      await updateTeamProfile(await requireTeamMember({ viewer: await loadViewer(pendingCoach.id) }), teamProfile('Renamed Draft Bots'))
+
+      const company = await createSponsor({ name: 'Acme Old' })
+      const rep = await createUser()
+      await addSponsorMember(company.id, rep.id, 'owner')
+      const companyViewer = await requireSponsorMember({ viewer: await loadViewer(rep.id) })
+      await updateCompanyProfile(companyViewer, { name: 'Acme New', website: 'https://acme.example', city: null, state: null, region: null, about: null, supportTypes: [] })
+
+      const digest = await buildDigest(now)
+      expect(digest.liveChangesTotal - before).toBe(3)
+      const labels = digest.liveChanges.map((c) => c.label)
+      expect(labels).toEqual(
+        expect.arrayContaining([
+          `Team ${team.number} renamed from “Old Gears” to “New Gears”`,
+          `Team ${team.number} · New Gears uploaded a new deck`,
+          'Acme New renamed from “Acme Old”',
+        ]),
+      )
+      expect(labels.join('\n')).not.toContain('Draft Bots')
+      expect(digest.liveChanges.find((c) => c.label.includes('Acme'))).toMatchObject({ path: `/admin/companies/${company.id}` })
+      expect(digest.liveChanges.find((c) => c.label.includes('deck'))).toMatchObject({ path: `/admin/teams/${team.id}` })
     }),
   )
 })

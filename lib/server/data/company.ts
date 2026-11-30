@@ -120,9 +120,12 @@ export async function updateCompanyProfile(
   viewer: SponsorViewer,
   input: { name: string; website: string; city: string | null; state: string | null; region: string | null; about: string | null; supportTypes: SupportType[] },
 ) {
+  const [previous] = await getDb().select({ name: sponsors.name }).from(sponsors).where(eq(sponsors.id, viewer.sponsor.id)).limit(1)
   const [row] = await getDb().update(sponsors).set(input).where(eq(sponsors.id, viewer.sponsor.id)).returning()
   if (!row) throw new AppError('NOT_FOUND', "That company doesn't exist or you're not part of it.")
-  await audit({ actorId: viewer.id, action: 'sponsor.profile_updated', entityType: 'sponsor', entityId: row.id, data: { fields: Object.keys(input) } })
+  // `fields` is every field the form saved; `renamed` is the one change the admin digest reports (lib/server/digest.ts).
+  const renamed = previous && previous.name !== row.name ? { from: previous.name, to: row.name } : null
+  await audit({ actorId: viewer.id, action: 'sponsor.profile_updated', entityType: 'sponsor', entityId: row.id, data: { fields: Object.keys(input), ...(renamed ? { renamed } : {}) } })
   return toProfile(row, true)
 }
 

@@ -16,6 +16,9 @@ export const adminDigestSchema = z.object({
   reviewUrl: z.string().url(),
   newUsers: z.number().int().min(0),
   activity: z.array(z.object({ label: z.string().max(80), count: z.number().int().min(0) })).max(12),
+  /** Renames and new decks from approved orgs, which go live without review. */
+  liveChanges: z.array(z.object({ label: z.string().max(240), url: z.string().url() })).max(10).default([]),
+  liveChangesTotal: z.number().int().min(0).default(0),
   email: z.object({
     sent24h: z.number().int().min(0),
     limit: z.number().int().min(1),
@@ -91,6 +94,21 @@ export default function AdminDigestEmail(props: AdminDigestProps) {
       ) : (
         <Text style={item}>A quiet day. Nothing new.</Text>
       )}
+
+      {p.liveChangesTotal ? (
+        <>
+          <Text style={heading}>Changes that went live without review</Text>
+          <Text style={item}>Approved teams and companies can edit their profiles. Check that these still look right.</Text>
+          {p.liveChanges.map((c, i) => (
+            <Text key={`${i}:${c.url}`} style={item}>
+              <Link href={c.url} style={{ color: emailColors.accent }}>
+                {c.label}
+              </Link>
+            </Text>
+          ))}
+          {p.liveChangesTotal > p.liveChanges.length ? <Text style={item}>And {p.liveChangesTotal - p.liveChanges.length} more.</Text> : null}
+        </>
+      ) : null}
 
       <Text style={heading}>Waiting for you</Text>
       {nothingWaiting ? <Text style={item}>Nothing is waiting. You’re all caught up.</Text> : null}
