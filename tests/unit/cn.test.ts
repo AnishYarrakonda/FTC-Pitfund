@@ -79,7 +79,9 @@ describe('cn matches tailwind-merge on the app’s classes', () => {
       if (diffs.length >= 20) break
     }
     expect(diffs).toEqual([])
-  })
+    // Every base × corpus pair goes through tailwind-merge, so this grows with the codebase: ~6 s locally,
+    // 12–20 s on a CI runner. It has its own timeout so it doesn't race the global 20 s one.
+  }, 60_000)
 
   it('handles the overrides the components rely on', () => {
     expect(cn('px-3 text-body text-text', 'px-5 text-small text-text-secondary')).toBe('px-5 text-small text-text-secondary')
