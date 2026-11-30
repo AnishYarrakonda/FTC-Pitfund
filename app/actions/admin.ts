@@ -53,6 +53,8 @@ const userIdSchema = z.object({ userId: z.uuid() })
 const invalidateTeam = (team: { id: string; number: number }) => {
   updateTag(TAGS.team(team.id))
   updateTag(TAGS.teamNumber(team.number))
+  // Approving, suspending, restoring or deleting a team changes which public pages the sitemap lists.
+  updateTag(TAGS.teamPages)
 }
 
 const invalidateCompany = (sponsorId: string) => {
