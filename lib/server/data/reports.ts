@@ -25,7 +25,9 @@ export async function createReport(viewer: Viewer | null, input: { teamNumber: n
   const [team] = await getDb()
     .select({ id: teams.id, number: teams.number, name: teams.name })
     .from(teams)
-    .where(and(eq(teams.number, input.teamNumber), isNull(teams.suspendedAt)))
+    // The same rule as the public page (queryPublicTeam): an unapproved team has no page to report, and a
+    // different answer for it would tell anyone that the team exists.
+    .where(and(eq(teams.number, input.teamNumber), eq(teams.status, 'approved'), isNull(teams.suspendedAt)))
     .limit(1)
   if (!team) throw new AppError('NOT_FOUND', 'That team page doesn’t exist anymore.')
   const [row] = await getDb()

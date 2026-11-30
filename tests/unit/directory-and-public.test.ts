@@ -164,6 +164,11 @@ describe('public team page', () => {
 
       const suspended = await createTeam({ suspendedAt: new Date() })
       await expectAppError(createReport(null, { teamNumber: suspended.number, reason: 'spam', details: null, email: null }), 'NOT_FOUND')
+      // A team that isn't approved has no page, so the form can't confirm it exists or file against it.
+      for (const status of ['draft', 'pending', 'rejected'] as const) {
+        const hidden = await createTeam({ status })
+        await expectAppError(createReport(null, { teamNumber: hidden.number, reason: 'spam', details: null, email: null }), 'NOT_FOUND', { message: 'That team page doesn’t exist anymore.' })
+      }
     }),
   )
 
