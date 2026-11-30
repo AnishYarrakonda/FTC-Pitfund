@@ -75,6 +75,12 @@ const nextConfig: NextConfig = {
     // The stylesheet (~13 KB gzipped, Tailwind) arrives inside the HTML instead of as a render-blocking request that
     // competes with the page's scripts: on Slow 4G that request alone held first paint on /login to ~2 s (plan §6).
     inlineCss: true,
+    // A `next dev` started over the cache an earlier dev server left in .next/dev/cache/turbopack bumps its HMR
+    // version on every render. Next 16.4 reloads a page whose version is stale ("HMR hash mismatch"), so the first
+    // pages reload in a loop (279 reloads of /login in 12 s): QA's /dev routes and the first E2E tests failed on it,
+    // on CI and locally. Without the cache every dev server starts cold, compiling each route on its first request.
+    // Revisit when a Next release fixes the restore.
+    turbopackFileSystemCacheForDev: false,
   },
   // The local stack and the QA harness use 127.0.0.1; let dev assets load from it.
   allowedDevOrigins: ['127.0.0.1', 'localhost'],
