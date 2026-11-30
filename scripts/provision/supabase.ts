@@ -10,6 +10,7 @@
 import { createClient } from '@supabase/supabase-js'
 import postgres from 'postgres'
 
+import { MAX_PDF_BYTES } from '../../lib/shared/team'
 import { runScript } from '../lib/proc'
 
 import {
@@ -176,12 +177,17 @@ async function migrate(stage: Stage) {
   did(`migrations applied to ${stage}`)
 }
 
+/*
+ * In bytes, the same cap the app enforces (MAX_PDF_BYTES, 10 MiB). The string '10MB' means 10,000,000 to
+ * Storage, so a deck between 10,000,001 and 10,485,760 bytes passed the app's check and then failed to
+ * upload, and the comparison below (against 10 MiB) never matched, so every run rewrote all three buckets.
+ */
 const BUCKET_SETTINGS = {
-  public: { public: true, fileSizeLimit: '10MB', allowedMimeTypes: ['application/pdf', 'image/webp', 'image/png', 'image/jpeg'] },
-  staging: { public: false, fileSizeLimit: '10MB', allowedMimeTypes: ['application/pdf', 'image/webp', 'image/png', 'image/jpeg'] },
+  public: { public: true, fileSizeLimit: MAX_PDF_BYTES, allowedMimeTypes: ['application/pdf', 'image/webp', 'image/png', 'image/jpeg'] },
+  staging: { public: false, fileSizeLimit: MAX_PDF_BYTES, allowedMimeTypes: ['application/pdf', 'image/webp', 'image/png', 'image/jpeg'] },
   // Proof that a coach is on their team's roster. Private: only an admin ever reads it, through a
   // short-lived signed URL.
-  verification: { public: false, fileSizeLimit: '10MB', allowedMimeTypes: ['image/webp', 'image/png', 'image/jpeg'] },
+  verification: { public: false, fileSizeLimit: MAX_PDF_BYTES, allowedMimeTypes: ['image/webp', 'image/png', 'image/jpeg'] },
 }
 
 async function buckets(stage: Stage) {
@@ -195,7 +201,7 @@ async function buckets(stage: Stage) {
       found &&
       found.public === settings.public &&
       JSON.stringify(found.allowed_mime_types ?? []) === JSON.stringify(settings.allowedMimeTypes) &&
-      found.file_size_limit === 10 * 1024 * 1024
+      found.file_size_limit === settings.fileSizeLimit
     if (same) {
       skip(`bucket "${id}" on ${stage} is configured`)
       continue
