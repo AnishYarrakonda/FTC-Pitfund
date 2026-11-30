@@ -294,7 +294,7 @@ export async function retryEmail(id: string, now = new Date()) {
 export async function markBounced(providerId: string, reason: 'bounced' | 'complained', detail?: string) {
   const rows = await getDb()
     .update(emailOutbox)
-    .set({ status: 'bounced', lastError: detail ? `${reason}: ${detail}`.slice(0, 500) : reason })
+    .set({ status: 'bounced', lastError: detail ? `${reason}: ${detail}`.slice(0, 500) : reason, updatedAt: new Date() })
     .where(eq(emailOutbox.resendId, providerId))
     .returning({ id: emailOutbox.id })
   return rows.length
