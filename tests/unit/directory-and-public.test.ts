@@ -1,11 +1,11 @@
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 
 import { DIRECTORY_PAGE_SIZE, queryDirectory, queryDirectorySponsor } from '@/lib/server/data/directory'
 import { queryPublicTeam } from '@/lib/server/data/public-team'
-import { createReport } from '@/lib/server/data/reports'
+import { createReport, MAX_REPORT_EMAILS_PER_DAY } from '@/lib/server/data/reports'
 import { getDb } from '@/lib/server/db'
-import { notifications, reports, sponsors } from '@/lib/server/schema'
+import { emailOutbox, notifications, reports, sponsors } from '@/lib/server/schema'
 import { loadViewer } from '@/lib/server/viewer'
 
 import { addTeamMember, createSponsor, createTeam, createUser, dbTest } from './helpers/db'
@@ -164,6 +164,27 @@ describe('public team page', () => {
 
       const suspended = await createTeam({ suspendedAt: new Date() })
       await expectAppError(createReport(null, { teamNumber: suspended.number, reason: 'spam', details: null, email: null }), 'NOT_FOUND')
+    }),
+  )
+
+  it(
+    'anonymous reports can’t use up the daily email budget: one instant email per team a day, a few teams a day, the bell always',
+    dbTest(async () => {
+      // Reports already emailed in the last 24 h by anyone else would count toward the cap.
+      await getDb().delete(emailOutbox).where(eq(emailOutbox.template, 'admin-report'))
+      const admin = await createUser({ isAdmin: true })
+      const reportEmails = () => getDb().select().from(emailOutbox).where(and(eq(emailOutbox.template, 'admin-report'), eq(emailOutbox.toEmail, admin.email.toLowerCase())))
+      const bell = async () => (await getDb().select().from(notifications).where(and(eq(notifications.userId, admin.id), eq(notifications.type, 'report.created')))).length
+
+      const team = await createTeam()
+      for (let i = 0; i < 3; i++) await createReport(null, { teamNumber: team.number, reason: 'spam', details: `Repeat ${i}`, email: null })
+      expect(await reportEmails()).toHaveLength(1)
+      expect(await bell()).toBe(3)
+
+      const others = await Promise.all(Array.from({ length: MAX_REPORT_EMAILS_PER_DAY }, () => createTeam()))
+      for (const other of others) await createReport(null, { teamNumber: other.number, reason: 'other', details: null, email: null })
+      expect(await reportEmails()).toHaveLength(MAX_REPORT_EMAILS_PER_DAY)
+      expect(await bell()).toBe(3 + MAX_REPORT_EMAILS_PER_DAY)
     }),
   )
 })
