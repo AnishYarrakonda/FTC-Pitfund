@@ -7,9 +7,9 @@ import { fetchNotifications, readNotification } from '@/app/actions/account'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/feedback'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/menu'
+import { TimeText } from '@/components/ui/time-text'
 import { isNetworkError } from '@/lib/client/use-action'
 import { cn } from '@/lib/shared/cn'
-import { formatRelative } from '@/lib/shared/format'
 import { NETWORK_ERROR_MESSAGE } from '@/lib/shared/result'
 
 import { BellButton } from './notification-bell'
@@ -120,7 +120,7 @@ export default function NotificationPopover({
                         {!item.readAt ? <span className="sr-only"> (unread)</span> : null}
                       </span>
                       {item.body ? <span className="line-clamp-2 text-small text-text-tertiary">{item.body}</span> : null}
-                      <span className="text-caption text-text-tertiary">{formatRelative(item.createdAt)}</span>
+                      <span className="text-caption text-text-tertiary"><TimeText date={item.createdAt} /></span>
                     </span>
                   </>
                 )
