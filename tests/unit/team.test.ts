@@ -88,7 +88,28 @@ describe('team creation', () => {
     dbTest(async () => {
       const team = await createTeam({ suspendedAt: new Date() })
       const result = await lookupTeamNumber(team.number, { fetch: () => Promise.reject(new Error('must not be called')) })
-      expect(result).toMatchObject({ status: 'on_pitfund', team: { id: team.id, suspended: true } })
+      expect(result).toMatchObject({ status: 'on_pitfund', team: { id: team.id, closed: true } })
+    }),
+  )
+
+  it(
+    'lookup shows only the number and name of a team that isn’t approved, and a rejected team is closed',
+    dbTest(async () => {
+      const noFetch = { fetch: () => Promise.reject(new Error('must not be called')) }
+      const profile = { location: 'Austin, Texas', logoPath: 'teams/logo.webp' }
+      const approved = await lookupTeamNumber((await createTeam(profile)).number, noFetch)
+      expect(approved).toMatchObject({ status: 'on_pitfund', team: { location: 'Austin, Texas', closed: false } })
+      expect(approved.status === 'on_pitfund' && approved.team.logoUrl).toBeTruthy()
+
+      for (const status of ['draft', 'pending'] as const) {
+        const team = await createTeam({ ...profile, status })
+        expect(await lookupTeamNumber(team.number, noFetch)).toMatchObject({
+          status: 'on_pitfund',
+          team: { id: team.id, number: team.number, name: team.name, location: null, logoUrl: null, closed: false },
+        })
+      }
+      const rejected = await createTeam({ ...profile, status: 'rejected' })
+      expect(await lookupTeamNumber(rejected.number, noFetch)).toMatchObject({ team: { location: null, logoUrl: null, closed: true } })
     }),
   )
 
@@ -188,6 +209,12 @@ describe('join requests', () => {
       await expectAppError(requestToJoinTeam(coach, (await createTeam()).id), 'CONFLICT')
       const joiner = await createUser()
       await expectAppError(requestToJoinTeam(await viewerOf(joiner.id), (await createTeam({ suspendedAt: new Date() })).id), 'FORBIDDEN')
+      // A rejected team is closed; one still in setup or review can take a co-coach.
+      await expectAppError(requestToJoinTeam(await viewerOf(joiner.id), (await createTeam({ status: 'rejected' })).id), 'FORBIDDEN', { message: /can’t accept new members/ })
+      for (const status of ['draft', 'pending'] as const) {
+        const other = await createUser()
+        await expect(requestToJoinTeam(await viewerOf(other.id), (await createTeam({ status })).id)).resolves.toMatchObject({ requestId: expect.any(String) })
+      }
 
       const request = await requestToJoinTeam(await viewerOf(joiner.id), team.id)
       await addSponsorMember((await createSponsor()).id, joiner.id)

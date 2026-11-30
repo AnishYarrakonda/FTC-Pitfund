@@ -69,6 +69,10 @@ const nextConfig: NextConfig = {
    */
   typescript: { tsconfigPath: 'tsconfig.build.json' },
   cacheComponents: true,
+  // Next 16.4 warns unless this is set. `false` keeps the full prefetch the app was built on: primary nav links
+  // prefetch the whole page, so navigation is instant (see .claude/rules/testing-and-qa.md). `true` would prefetch
+  // only each route's App Shell; adopt it with node_modules/next/dist/docs/01-app/02-guides/adopting-partial-prefetching.md.
+  partialPrefetching: false,
   poweredByHeader: false,
   reactStrictMode: true,
   experimental: {

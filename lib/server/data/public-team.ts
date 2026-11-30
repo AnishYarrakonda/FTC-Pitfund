@@ -38,12 +38,12 @@ export async function getPublicTeam(number: number): Promise<PublicTeam | null> 
 
 /**
  * Every team that has a public page (the same rule as queryPublicTeam: not suspended), for
- * /sitemap.xml. Cached for hours; a new team appears on the next refresh.
+ * /sitemap.xml. Cached for hours, and expired by every admin team decision (TAGS.teamPages).
  */
 export async function listPublicTeamPages(): Promise<{ number: number; updatedAt: Date }[]> {
   'use cache'
   cacheLife('hours')
-  cacheTag(TAGS.teams)
+  cacheTag(TAGS.teams, TAGS.teamPages)
   return getDb()
     .select({ number: teams.number, updatedAt: teams.updatedAt })
     .from(teams)

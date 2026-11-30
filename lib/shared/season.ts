@@ -15,6 +15,14 @@ export function seasonLabel(season: number): string {
   return `${season}–${String((season + 1) % 100).padStart(2, '0')}`
 }
 
+/**
+ * When the season after `season` opens, for copy. The boundary is midnight UTC everywhere (FTC is
+ * international, so there is no one local time to use), which is the evening of Aug 31 in the Americas.
+ */
+export function nextSeasonStarts(season: number): string {
+  return `September 1, ${season + 1} (midnight UTC)`
+}
+
 export function firstApiSeason(date: Date = new Date()): number {
   const month = date.getUTCMonth() + 1
   return month >= 5 ? date.getUTCFullYear() : date.getUTCFullYear() - 1

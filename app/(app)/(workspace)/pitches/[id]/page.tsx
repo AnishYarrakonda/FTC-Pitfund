@@ -14,7 +14,7 @@ import { guardPage } from '@/lib/server/page-guards'
 import { AppError } from '@/lib/server/result'
 import { PITCH_STATUS } from '@/lib/shared/labels'
 import { nextStep } from '@/lib/shared/pitch'
-import { pitchSeason, seasonLabel } from '@/lib/shared/season'
+import { nextSeasonStarts, pitchSeason, seasonLabel } from '@/lib/shared/season'
 
 import { PitchActions } from './pitch-actions'
 
@@ -67,7 +67,12 @@ export default async function PitchPage({ params }: PageProps<'/pitches/[id]'>) 
         ) : null}
         {pitch.status === 'rejected' ? (
           <Banner tone="danger" title="This pitch wasn’t approved">
-            {pitch.reviewNote ? <span className="user-text-block">{pitch.reviewNote}</span> : `It won’t be sent to ${company.name}. You’re welcome to pitch other companies.`}
+            {pitch.reviewNote ? <span className="user-text-block">{pitch.reviewNote}</span> : `It won’t be sent to ${company.name}.`}
+            {currentSeason ? (
+              <span className="mt-1 block">
+                It still counts as this season’s pitch to {company.name}, so you can pitch them again from {nextSeasonStarts(pitch.season)}. Until then, pitch other companies.
+              </span>
+            ) : null}
           </Banner>
         ) : null}
         {pitch.status === 'declined' ? (

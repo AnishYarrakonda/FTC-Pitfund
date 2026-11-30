@@ -3,6 +3,7 @@ import { migrate } from 'drizzle-orm/postgres-js/migrator'
 import postgres from 'postgres'
 
 import { guardTarget, hostOf, loadEnv } from './lib/env'
+import { isMain } from './lib/is-main'
 
 loadEnv()
 
@@ -18,7 +19,7 @@ export async function runMigrations(url = process.env.DATABASE_URL) {
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMain(import.meta.url)) {
   runMigrations().catch((e) => {
     console.error(e instanceof Error ? e.message : e)
     process.exit(1)

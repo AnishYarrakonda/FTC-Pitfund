@@ -8,6 +8,8 @@ import 'server-only'
 export const TAGS = {
   /** Every public team page. */
   teams: 'teams',
+  /** The list of public team pages in /sitemap.xml. Expired whenever an admin decision adds or removes one. */
+  teamPages: 'team-pages',
   team: (id: string) => `team:${id}`,
   /** A team number, including one with no team yet (a cached 404). */
   teamNumber: (number: number) => `team-number:${number}`,

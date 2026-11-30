@@ -11,7 +11,7 @@ Mailpit) was down. DB-backed Vitest, `security:scan`, `e2e`, `qa` and `perf` cou
 
 | Critical | High | Medium | Low | Nit | Needs-decision |
 | --- | --- | --- | --- | --- | --- |
-| 1 | 1 | 3 | 11 | 8 | 4 |
+| 1 | 1 | 5 | 13 | 8 | 4 |
 
 ## Top 10 risks
 
@@ -61,6 +61,10 @@ Mailpit) was down. DB-backed Vitest, `security:scan`, `e2e`, `qa` and `perf` cou
 | F22 | nit | tests | `tests/unit/season-and-schema.test.ts:86-101`; `drizzle/0001_rls_lockdown.sql:6` | The RLS test checks only `relkind = 'r'` and table grants. The migration comment names a nonexistent `tests/unit/rls.test.ts` | A future view, partitioned table or function grant would pass | Check `relkind in ('r','p','v','m')` and `routine_privileges`. This also covers F11 |
 | F23 | nit | dead code | `lib/server/authz.ts:131` | `requireNoOrg` is used only by tests. The doc says it checks "no pending join request", but it doesn't | Misleading guard | Use it in the org-creation actions as part of F05, or delete it |
 | F24 | nit | email | `lib/server/email/outbox.ts:280-287` | `markBounced` doesn't set `updatedAt` | The System page sorts and ages by `updatedAt` | Set `updatedAt: new Date()` |
+| F25 | medium | scripts | `scripts/db-migrate.ts`; `scripts/provision/{supabase,resend,vercel}.ts` | Found 2026-11-30. The entry check `import.meta.url === \`file://${process.argv[1]}\`` never matches when the checkout path has a space (it is percent-encoded in the URL), so these scripts exited 0 without doing anything | `npm run db:migrate` and `npm run provision*` silently did nothing from this checkout (`Exodius FTC`) | `scripts/lib/is-main.ts` compares `pathToFileURL(resolve(argv[1]))` |
+| F26 | low | storage config | `scripts/provision/supabase.ts:180`; `scripts/setup.ts:180` | Found 2026-11-30. Buckets were created with `fileSizeLimit: '10MB'`, which Storage reads as 10,000,000 bytes; the app accepts decks up to `MAX_PDF_BYTES` = 10 MiB (10,485,760). Provision compared against 10 MiB, so it never converged | A deck of 10,000,001–10,485,760 bytes passed the app's check and failed at upload | Pass `MAX_PDF_BYTES` in provision and setup |
+| F27 | medium | tooling | `next.config.ts` (`experimental`) | Found 2026-11-30, caused by F01's upgrade. A `next dev` started over the Turbopack cache an earlier dev server left in `.next/dev/cache/turbopack` bumps its HMR version on every render; Next 16.4 added a check that reloads any page subscribing with a stale version ("HMR hash mismatch") | The first dev-server pages reload in a loop (279 reloads of `/login` in 12 s). QA's `/dev` and `/dev/ui` failed on CI after E2E had warmed the cache, and the first ~15 local E2E tests failed the same way | `experimental.turbopackFileSystemCacheForDev: false` until Next fixes the restore |
+| F28 | low | a11y | `lib/client/lazy.ts` `refocus` | Found 2026-11-30 once F27 made every dev server cold. `refocus` tried for three frames and counted the still-mounted lookalike as "focus moved on", so a real trigger committed later than that left focus on `<body>` | A keyboard user who Tabs to the bell, account menu or mobile nav before its chunk arrives loses focus, and Enter does nothing (on a slow load) | Wait for the lookalike to leave the document, then focus its replacement |
 
 ### Phase 2 outcomes
 
@@ -76,22 +80,28 @@ Mailpit) was down. DB-backed Vitest, `security:scan`, `e2e`, `qa` and `perf` cou
 | F08 | fixed | `1f52263` | Refused before storage and in the conditional update; a lost race discards the object |
 | F09 | fixed | `1f52263` | `approveTeam` reads `proof_path` after its locking status update |
 | F10 | fixed | `1f52263` | Verification objects stored with `max-age=0` (checked on local storage: public `max-age=31536000`, verification `max-age=0`) |
-| F11 | skipped | — | Moving `pg_trgm` out of `public` in production needs a custom migration that keeps the GIN index's opclass working. Low impact (no data reachable). Do it with F22 |
-| F12 | partly fixed | `50e1a9f` | `createReport` now requires `approved`. The lookup half goes with D4, since the join flow depends on it |
-| F13 | fixed | `f603c5d` | Local bucket updated and verified (SVG refused, WebP accepted). **Production needs `npm run provision:supabase`** |
+| F11 | skipped | — | Moving `pg_trgm` out of `public` changes the live database's search index and extension, for no reachable data (anon and authenticated hold no grants). Not worth the risk to directory search; revisit with F22 if the schema ever exposes functions |
+| F12 | fixed | `50e1a9f`, `bab74e9` | `createReport` requires `approved`. The team lookup shows only number and name for a team that isn't approved |
+| F13 | fixed | `f603c5d` | Local bucket updated and verified (SVG refused, WebP accepted). Production `staging` updated on 2026-11-30 with a targeted bucket update (not the full provision, which would also push the auth hook secret) and read back: `application/pdf, image/webp, image/png, image/jpeg` |
 | F14 | skipped | — | Nonces would make every page dynamic under `cacheComponents`. No injection sink exists |
 | F15 | fixed | `cfb62de` | `npm audit --omit=dev`: 0 vulnerabilities. The 4 moderate left are dev-only (drizzle-kit → esbuild) |
-| F16 | skipped | — | Needs a "real component loaded" marker on the lazy triggers. Test-only |
-| F17 | needs-decision | — | Expire every team page on each approval (`TAGS.teams`), or add a sitemap tag. I'd add a `team-pages` tag for the sitemap only |
+| F16 | fixed | `f2e2c52` | Waits for the real Radix trigger (`data-state`), which the lookalike lacks |
+| F17 | fixed | `c926ddb` | New `team-pages` tag on the sitemap list, expired by every admin team decision |
 | F18 | fixed | `207f33f` | |
 | F19 | fixed | `207f33f` | |
-| F20 | skipped | — | New skeletons are UI work, and the rule conflicts with `/login` being static by design. Narrow the rule or add skeletons for `/t/[number]` and `/invite/[token]` |
-| F21 | skipped | — | A dedicated `RECEIPT_SECRET` needs adding on Vercel through provisioning |
-| F22 | skipped | — | Widening the RLS test to `routine_privileges` fails until F11 is done. Do them together |
-| F23 | skipped | — | Removing a tested guard is cleanup beyond the finding |
+| F20 | fixed (rule) | `0f615de` | Rule narrowed. `/t/[number]` must not get a `loading.tsx` (it would turn the dev 404 into a streamed 200), and `/invite/[token]` already has inline Suspense |
+| F21 | skipped | — | A new `RECEIPT_SECRET` would void every upload receipt issued before the deploy, mid-upload. Low value: the current key never leaves the server |
+| F22 | skipped | — | Widening the RLS test to `routine_privileges` fails while `pg_trgm` sits in `public` (F11) |
+| F23 | fixed | `0f615de` | Doc comment corrected; the guard is kept (the authz matrix tests it) |
 | F24 | fixed | `86bb6de` | |
+| F25 | fixed | `41f2029` | `npm run db:migrate` now prints "Migrations applied to 127.0.0.1"; provision dry runs plan real work. Unit test covers a path with a space |
+| F26 | fixed | `3976e3f` | Production buckets set to 10,485,760 bytes on 2026-11-30 (targeted update, read back); `provision:supabase --dry-run` now reports all three buckets as configured |
+| F27 | fixed | `8af8771` | On PR 17's branch. Over a stale cache, three dev restarts with the fix kept `hmrVersion` at 0 with one load per page. A CI diagnostic (E2E, then the QA demo project, with `hmrVersion` logged every 10 s) showed it at 0 until `/dev` first rendered, then rising ~3/s |
+| F28 | fixed | `cfc4fd1` | `keyboard-journeys` focus test on a cold dev server: 2 of 3 runs failed before, 3 of 3 passed after (with `mobile.spec.ts`, 8/8 each run). First-load JS budgets still met |
 
-### Needs decision (not patching)
+### Needs decision
+
+Decided 2026-11-30: build the suggestions below. D1 `4c3dc93` (rejected-pitch banner says when the slot frees up), D2 `acedc0a` (renames and new decks from approved orgs in the daily summary), D3 `4c3dc93` (copy states the midnight-UTC boundary; Terms unchanged), D4 `bab74e9` (rejected teams take no join requests).
 
 | ID | Location | Question | What I'd choose |
 | --- | --- | --- | --- |
@@ -124,6 +134,22 @@ Mailpit) was down. DB-backed Vitest, `security:scan`, `e2e`, `qa` and `perf` cou
 
 ## Gate results
 
+### Follow-ups (2026-11-30, branch `audit/followups-2026-11-30`)
+
+PR 17 (phases 1–3 plus F27) merged to `main` as `6f561a0` once CI was green, and production deployed. Live checks after the deploy:
+`/api/health` 200 with the database up, `/`, `/login`, `/sitemap.xml` 200, `/dev` 404, and `/t/99999` the soft 404 (200 + not-found
+page + `noindex`) the production build is meant to serve.
+
+Local gate on the follow-up branch (DB host `127.0.0.1` confirmed first):
+
+| Gate | Result | Output summary |
+| --- | --- | --- |
+| `npm run check` | **pass** | Vitest 194 passed |
+| `npm run build`, `security:scan`, `email:preview`, `knip` | **pass** | |
+| `npm run e2e` | **pass after fix** | 87/88 in 3.1 min (the reload loop had pushed earlier runs past 9 min). The one failure was F28, fixed in `cfc4fd1` and rerun on cold dev servers: keyboard and mobile specs 8/8, three runs |
+| `npm run qa` | **pass** | 603 passed, 0 of 600 with failures, `/dev` and `/dev/ui` included |
+| `npm run perf` | **pass** | Every budget met, rechecked (bundles) after `cfc4fd1` |
+
 ### Phase 3 (after patching, `86bb6de`)
 
 Run on 2026-11-29 against the local stack (`npm run setup`; DB host confirmed `127.0.0.1` before each DB-touching command).
@@ -136,7 +162,7 @@ Run on 2026-11-29 against the local stack (`npm run setup`; DB host confirmed `1
 | `npm run knip` | **pass** | nothing reported |
 | `npm run email:preview` | **pass** | every template and long variant |
 | `npm run e2e` | **pass** | 88 passed. The dev server logged one `[auth] signInWithOtp failed 500` during the run; no test failed |
-| `npm run qa` | **pass** | 603 passed (8.6 min). The first full run had 6 failures on `/dev` and `/dev/ui` (anonymous: `page.addStyleTag … appendChild` on null, "Execution context was destroyed"); a targeted rerun passed 7/7 and the full rerun passed. Flaky, not caused by these changes. Screenshots checked: pitches setup checklist, admin System, team setup with proof upload |
+| `npm run qa` | **pass** | 603 passed (8.6 min). The first full run had 6 failures on `/dev` and `/dev/ui` (anonymous: `page.addStyleTag … appendChild` on null, "Execution context was destroyed"); a targeted rerun passed 7/7 and the full rerun passed. Not flaky: the Next 16.4 upgrade caused it (F27), and it failed QA on CI for PR 17 twice. Screenshots checked: pitches setup checklist, admin System, team setup with proof upload |
 | `npm run perf` | **pass** | Lighthouse `/`, `/t/31579`, `/login`: perf 95/98/98, a11y 100. Queries ≤5, render p95 ≤16 ms, `saveDraftAction` p95 23 ms. "Every performance budget is met." |
 | `npm audit --omit=dev` | **pass** | 0 vulnerabilities |
 

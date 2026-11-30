@@ -127,7 +127,7 @@ export async function requireSponsorOwner(options: GuardOptions = {}): Promise<S
   return viewer
 }
 
-/** A person with no team, no company and no pending join request (the /welcome state). */
+/** A person on no team and no company (the /welcome state). A pending join request doesn't count as either. */
 export async function requireNoOrg(options: GuardOptions = {}): Promise<Viewer> {
   const viewer = await requireViewer(options)
   if (viewer.team || viewer.sponsor) {

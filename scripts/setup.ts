@@ -11,6 +11,7 @@
 import { randomBytes } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 
+import { MAX_PDF_BYTES } from '../lib/shared/team'
 import { argValue, isLocalHost } from './lib/env'
 import { parseDotenv, run, runInherit, runScript, supabaseBin } from './lib/proc'
 
@@ -177,7 +178,7 @@ async function ensureBuckets(env: NodeJS.ProcessEnv) {
   const created: string[] = []
   for (const [id, settings] of Object.entries(BUCKETS)) {
     if (existing.some((b) => b.id === id)) continue
-    const { error: createError } = await admin.storage.createBucket(id, { ...settings, fileSizeLimit: '10MB' })
+    const { error: createError } = await admin.storage.createBucket(id, { ...settings, fileSizeLimit: MAX_PDF_BYTES })
     if (createError) fail(`Couldn't create the "${id}" bucket: ${createError.message}`)
     created.push(id)
   }
