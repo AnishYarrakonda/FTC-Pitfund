@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { getDb } from '@/lib/server/db'
 import { invites, pitches, sponsors, teamMembers } from '@/lib/server/schema'
 import { DEFAULT_QUESTIONS, questionsFor } from '@/lib/shared/questions'
-import { firstApiSeason, pitchSeason, seasonLabel } from '@/lib/shared/season'
+import { firstApiSeason, nextSeasonStarts, pitchSeason, seasonLabel } from '@/lib/shared/season'
 
 import { addTeamMember, createSponsor, createTeam, createUser, dbTest } from './helpers/db'
 
@@ -15,6 +15,12 @@ describe('seasons', () => {
     expect(pitchSeason(new Date('2027-01-15T00:00:00Z'))).toBe(2026)
     expect(seasonLabel(2026)).toBe('2026–27')
     expect(seasonLabel(2099)).toBe('2099–00')
+  })
+
+  it('the boundary is midnight UTC, and the copy says so', () => {
+    // 8 pm in New York on Aug 31 is already Sept 1 in UTC, so it counts as the new season.
+    expect(pitchSeason(new Date('2027-08-31T20:00:00-04:00'))).toBe(2027)
+    expect(nextSeasonStarts(2026)).toBe('September 1, 2027 (midnight UTC)')
   })
 
   it('the FIRST API season rolls over in May, separately', () => {

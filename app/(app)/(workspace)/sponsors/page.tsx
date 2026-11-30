@@ -19,6 +19,7 @@ import {
 import { guardPage } from '@/lib/server/page-guards'
 import { directoryState } from '@/lib/shared/pitch'
 import { PITCH_FILTERS, pitchFilterCounts, sponsorIdsFor } from '@/lib/shared/directory'
+import { nextSeasonStarts, pitchSeason } from '@/lib/shared/season'
 
 import { DirectoryControls } from './directory-controls'
 
@@ -68,7 +69,7 @@ export default async function SponsorsPage({ searchParams }: PageProps<'/sponsor
                 searching
                   ? `Nothing close to “${q}”. Try fewer letters, or part of the name.`
                   : show === 'not_pitched'
-                    ? 'You’ve already pitched every company here this season.'
+                    ? `You’ve already pitched every company here this season. The next season opens ${nextSeasonStarts(pitchSeason())}.`
                     : 'Nothing here yet.'
               }
               action={
