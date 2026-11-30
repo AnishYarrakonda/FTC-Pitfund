@@ -25,6 +25,8 @@ export const DAILY_EMAIL_LIMIT = 100
 export const WINDOW_MS = 24 * 60 * 60 * 1000
 export const MAX_ATTEMPTS = 5
 const STUCK_SENDING_MS = 10 * 60 * 1000
+/** A sign-in code lives 10 minutes (supabase/config.toml `otp_expiry`); after that it isn't worth sending. */
+const AUTH_CODE_TTL_MS = 10 * 60 * 1000
 
 type EmailPriority = 0 | 1 | 2 | 3
 
@@ -141,6 +143,12 @@ async function finish(row: EmailOutboxRow, patch: Partial<typeof emailOutbox.$in
 async function deliver(row: EmailOutboxRow, options: DeliverOptions): Promise<DeliveryOutcome> {
   const { now, transport, usage } = options
 
+  // Auth rows are never deferred, so `send_after` is when the code was issued.
+  if (row.priority === PRIORITY.auth && now.getTime() - row.sendAfter.getTime() > AUTH_CODE_TTL_MS) {
+    await finish(row, { status: 'failed', lastError: 'Sign-in code expired before it was sent', updatedAt: now })
+    return 'failed'
+  }
+
   if (usage.used >= budgetFor(row.priority)) {
     if (options.noRetry) {
       await finish(row, { status: 'failed', lastError: 'Daily email limit reached', updatedAt: now })
@@ -231,7 +239,9 @@ export async function drainOutbox(
   const usage = await quotaUsage(now, claimed.map((r) => r.id))
 
   for (const row of claimed) {
-    const outcome = await deliver(row, { now, transport, usage })
+    // A drain can reach a sign-in code too (it raced the Send Email hook, or the hook crashed mid-send):
+    // the code still fails rather than wait for quota or a retry, since a late code is useless.
+    const outcome = await deliver(row, { now, transport, usage, noRetry: row.priority === PRIORITY.auth })
     if (outcome === 'sent') result.sent++
     else if (outcome === 'deferred') result.deferred++
     else if (outcome === 'retry') result.retried++
@@ -255,7 +265,11 @@ export async function sendNow(
     .set({ status: 'sending', updatedAt: now })
     .where(and(eq(emailOutbox.id, id), eq(emailOutbox.status, 'queued')))
     .returning()
-  if (!row) return 'failed'
+  if (!row) {
+    // A concurrent drain claimed it first; it may already be out.
+    const [current] = await getDb().select({ status: emailOutbox.status }).from(emailOutbox).where(eq(emailOutbox.id, id))
+    return current?.status === 'sent' ? 'sent' : 'failed'
+  }
   const usage = await quotaUsage(now, [row.id])
   return deliver(row, {
     now,
@@ -280,7 +294,7 @@ export async function retryEmail(id: string, now = new Date()) {
 export async function markBounced(providerId: string, reason: 'bounced' | 'complained', detail?: string) {
   const rows = await getDb()
     .update(emailOutbox)
-    .set({ status: 'bounced', lastError: detail ? `${reason}: ${detail}`.slice(0, 500) : reason })
+    .set({ status: 'bounced', lastError: detail ? `${reason}: ${detail}`.slice(0, 500) : reason, updatedAt: new Date() })
     .where(eq(emailOutbox.resendId, providerId))
     .returning({ id: emailOutbox.id })
   return rows.length

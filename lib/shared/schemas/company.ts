@@ -63,7 +63,7 @@ export const companyProfileSchema = z.object({
   city: optionalText(80, 'Keep the city under 80 characters'),
   state: optionalText(80, 'Keep the state under 80 characters'),
   region: optionalText(MAX_REGION_LENGTH, `Keep this under ${MAX_REGION_LENGTH} characters`),
-  about: optionalText(MAX_ABOUT_LENGTH, `Keep this under ${MAX_ABOUT_LENGTH.toLocaleString()} characters`),
+  about: optionalText(MAX_ABOUT_LENGTH, `Keep this under ${MAX_ABOUT_LENGTH.toLocaleString('en-US')} characters`),
   supportTypes: z.array(z.enum(SUPPORT_TYPES)).max(SUPPORT_TYPES.length).transform((v) => [...new Set(v)]),
 })
 

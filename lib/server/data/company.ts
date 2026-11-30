@@ -13,6 +13,7 @@ import { audit } from '../audit'
 import { getDb } from '../db'
 import { AppError } from '../result'
 import { auditEvents, sponsorMembers, sponsors, users, type Sponsor } from '../schema'
+import { lockPersonWithNoOrg } from './membership'
 import { publicUrl } from '../storage'
 import { assertOwnStagingPath, createStagingUpload, discard, publishVerified, readStaged, verifyImageBytes } from '../uploads'
 
@@ -32,6 +33,7 @@ export async function createCompany(viewer: Viewer, input: CreateCompanyData) {
   if (viewer.pendingJoin) {
     throw new AppError('CONFLICT', `Cancel your request to join Team ${viewer.pendingJoin.teamNumber} first.`)
   }
+  await lockPersonWithNoOrg(viewer.id)
   const db = getDb()
   const [company] = await db
     .insert(sponsors)

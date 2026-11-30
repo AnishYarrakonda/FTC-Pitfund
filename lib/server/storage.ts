@@ -39,7 +39,9 @@ export function publicUrl(path: string | null | undefined): string | null {
 export async function uploadObject(bucket: Bucket, path: string, body: ArrayBuffer | Uint8Array | Blob, contentType: string) {
   const { error } = await createSupabaseAdminClient()
     .storage.from(bucket)
-    .upload(path, body, { contentType, upsert: true, cacheControl: '31536000' })
+    // Public names are fresh per upload, so they can be cached for a year. A verification screenshot must not
+    // outlive its 15-minute signed URL in a browser or CDN cache.
+    .upload(path, body, { contentType, upsert: true, cacheControl: bucket === BUCKETS.verification ? '0' : '31536000' })
   if (error) throw new Error(`Storage upload failed for ${bucket}/${path}: ${error.message}`)
   return path
 }

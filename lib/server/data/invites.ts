@@ -11,6 +11,7 @@ import { audit } from '../audit'
 import { getDb } from '../db'
 import { AppError } from '../result'
 import { invites, sponsorMembers, sponsors, teamJoinRequests, teamMembers, teams, users } from '../schema'
+import { lockPersonWithNoOrg } from './membership'
 import { publicUrl } from '../storage'
 
 /*
@@ -219,6 +220,7 @@ export async function acceptInvite(viewer: Viewer, token: string, options: { acc
       ? await db.select({ blocked: sql<boolean>`${teams.suspendedAt} is not null` }).from(teams).where(eq(teams.id, row.teamId!))
       : await db.select({ blocked: sql<boolean>`${sponsors.status} in ('suspended', 'rejected')` }).from(sponsors).where(eq(sponsors.id, row.sponsorId!))
   if (!org || org.blocked) throw new AppError('FORBIDDEN', 'This team or company can’t accept new members right now.')
+  await lockPersonWithNoOrg(viewer.id, 'You’re already part of a team or company. A person can belong to only one.')
 
   if (row.kind === 'team') await db.insert(teamMembers).values({ teamId: row.teamId!, userId: viewer.id })
   else await db.insert(sponsorMembers).values({ sponsorId: row.sponsorId!, userId: viewer.id })

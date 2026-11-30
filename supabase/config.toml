@@ -56,7 +56,7 @@ allowed_mime_types = ["application/pdf", "image/webp", "image/png", "image/jpeg"
 [storage.buckets.staging]
 public = false
 file_size_limit = "10MiB"
-allowed_mime_types = ["application/pdf", "image/*"]
+allowed_mime_types = ["application/pdf", "image/webp", "image/png", "image/jpeg"]
 
 # Verification screenshots: private, admin-only, and never swept by the staging cleaner.
 [storage.buckets.verification]

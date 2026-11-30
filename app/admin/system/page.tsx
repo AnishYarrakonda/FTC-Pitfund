@@ -96,7 +96,7 @@ export default async function AdminSystemPage() {
               meter={<Meter label="File storage" used={system.storage.usedBytes} limit={system.storage.limitBytes} display={`${formatBytes(system.storage.usedBytes)} / 1 GB`} />}
               guidance="Move files to Cloudflare R2 or upgrade Supabase ($25/mo) when this passes 800 MB. Watch egress (5 GB/month) on the Supabase usage page."
             >
-              <p className="text-small text-text-secondary tabular">{system.storage.files.toLocaleString()} decks, previews and logos</p>
+              <p className="text-small text-text-secondary tabular">{system.storage.files.toLocaleString('en-US')} decks, previews and logos</p>
             </LimitCard>
             <LimitCard
               meter={<Meter label="Database" used={system.database.usedBytes} limit={system.database.limitBytes} display={`${formatBytes(system.database.usedBytes)} / 500 MB`} />}

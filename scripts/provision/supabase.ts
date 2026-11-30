@@ -177,7 +177,7 @@ async function migrate(stage: Stage) {
 
 const BUCKET_SETTINGS = {
   public: { public: true, fileSizeLimit: '10MB', allowedMimeTypes: ['application/pdf', 'image/webp', 'image/png', 'image/jpeg'] },
-  staging: { public: false, fileSizeLimit: '10MB', allowedMimeTypes: ['application/pdf', 'image/*'] },
+  staging: { public: false, fileSizeLimit: '10MB', allowedMimeTypes: ['application/pdf', 'image/webp', 'image/png', 'image/jpeg'] },
   // Proof that a coach is on their team's roster. Private: only an admin ever reads it, through a
   // short-lived signed URL.
   verification: { public: false, fileSizeLimit: '10MB', allowedMimeTypes: ['image/webp', 'image/png', 'image/jpeg'] },

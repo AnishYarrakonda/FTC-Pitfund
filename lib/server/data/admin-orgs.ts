@@ -257,8 +257,10 @@ async function setTeamStatus(admin: Viewer, teamId: string, from: OrgStatus[], t
  * action can remove it from the bucket once the transaction has committed.
  */
 export async function approveTeam(admin: Viewer, teamId: string, now = new Date()) {
-  const [before] = await getDb().select({ proofPath: teams.proofPath }).from(teams).where(eq(teams.id, teamId))
+  // The status update locks the row first, so the path read next can't change under it: a proof upload
+  // racing the approval either committed before (and is read and deleted here) or is refused after.
   const result = await setTeamStatus(admin, teamId, ['pending', 'rejected'], 'approved', null, 'team.approved', now)
+  const [before] = await getDb().select({ proofPath: teams.proofPath }).from(teams).where(eq(teams.id, teamId))
   if (before?.proofPath) {
     await getDb().update(teams).set({ proofPath: null, proofBytes: null, proofUploadedAt: null }).where(eq(teams.id, teamId))
   }

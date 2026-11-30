@@ -12,7 +12,8 @@ import { audit } from '../audit'
 import { getDb } from '../db'
 import { lookupFtcTeam, type FtcLookup } from '../ftc-records'
 import { AppError } from '../result'
-import { invites, sponsorMembers, teamJoinRequests, teamMembers, teams, users } from '../schema'
+import { invites, teamJoinRequests, teamMembers, teams, users } from '../schema'
+import { lockPersonWithNoOrg } from './membership'
 import { BUCKETS, promoteFromStaging, publicUrl, uploadObject } from '../storage'
 import {
   assertOwnStagingPath,
@@ -81,6 +82,7 @@ export async function createTeam(viewer: Viewer, input: CreateTeamData, record: 
   if (record.status === 'not_found') {
     throw new AppError('VALIDATION', `FIRST doesn't list an FTC team ${input.number}. Check the number, or pick your team from the list.`, { field: 'number' })
   }
+  await lockPersonWithNoOrg(viewer.id)
   const recordStatus = record.status === 'found' ? 'matched' : 'unchecked'
   const country = input.country ?? (record.status === 'found' ? record.record.country : null)
 
@@ -179,8 +181,10 @@ export async function getTeamSetup(viewer: TeamViewer) {
       hasDeck: sql<boolean>`${teams.pdfPath} is not null`,
       hasSummary: sql<boolean>`coalesce(${teams.summary}, '') <> ''`,
       hasLogo: sql<boolean>`${teams.logoPath} is not null`,
-      memberCount: sql<number>`(select count(*)::int from ${teamMembers} where ${teamMembers.teamId} = ${teams.id})`,
-      pendingInvites: sql<number>`(select count(*)::int from ${invites} where ${invites.teamId} = ${teams.id} and ${invites.acceptedAt} is null and ${invites.revokedAt} is null and ${invites.expiresAt} > now())`,
+      // Single-table select: drizzle renders columns unqualified, so the outer column is named literally
+      // (an unqualified "id" would bind to the subquery's own table).
+      memberCount: sql<number>`(select count(*)::int from ${teamMembers} m where m.team_id = "teams"."id")`,
+      pendingInvites: sql<number>`(select count(*)::int from ${invites} i where i.team_id = "teams"."id" and i.accepted_at is null and i.revoked_at is null and i.expires_at > now())`,
     })
     .from(teams)
     .where(eq(teams.id, viewer.team.id))
@@ -346,8 +350,7 @@ export async function decideJoinRequest(viewer: TeamViewer, requestId: string, d
   const [person] = await db.select({ name: users.name, email: users.email }).from(users).where(eq(users.id, request.userId))
   const name = person?.name || person?.email || 'That person'
   if (decision === 'approve') {
-    const [company] = await db.select({ n: count() }).from(sponsorMembers).where(eq(sponsorMembers.userId, request.userId))
-    if (Number(company?.n ?? 0) > 0) throw new AppError('CONFLICT', `${name} has since joined a company, so they can’t join a team.`)
+    await lockPersonWithNoOrg(request.userId, `${name} has since joined a company or another team, so they can’t join this one.`)
     await db.insert(teamMembers).values({ teamId: viewer.team.id, userId: request.userId })
   }
   await audit({
@@ -441,7 +444,12 @@ export async function finalizeTeamLogo(viewer: TeamViewer, stagingPath: string) 
  * `verification` bucket: it is a picture of a third-party dashboard with people's names on it, and
  * only an admin ever sees it, through a short-lived signed URL.
  */
+const PROOF_STATUSES = ['draft', 'pending', 'rejected'] as const
+const PROOF_NOT_NEEDED = 'Your team is already approved, so no verification screenshot is needed.'
+
 export async function finalizeTeamProof(viewer: TeamViewer, stagingPath: string) {
+  // Approval deletes the screenshot and nothing deletes one uploaded afterwards, so refuse it up front…
+  if (!(PROOF_STATUSES as readonly string[]).includes(viewer.team.status)) throw new AppError('CONFLICT', PROOF_NOT_NEEDED)
   const prefix = teamPrefix(viewer.team.id)
   assertOwnStagingPath(stagingPath, prefix)
   const bytes = await readStaged(stagingPath)
@@ -449,11 +457,16 @@ export async function finalizeTeamProof(viewer: TeamViewer, stagingPath: string)
   const [before] = await getDb().select({ proofPath: teams.proofPath }).from(teams).where(eq(teams.id, viewer.team.id))
   const proofPath = await publishPrivate(BUCKETS.verification, prefix, 'proof', bytes, kind)
   await discard('staging', [stagingPath])
+  // …and again here, under the row lock, in case an admin approved the team while it uploaded.
   const [row] = await getDb()
     .update(teams)
     .set({ proofPath, proofBytes: bytes.byteLength, proofUploadedAt: new Date() })
-    .where(eq(teams.id, viewer.team.id))
+    .where(and(eq(teams.id, viewer.team.id), inArray(teams.status, [...PROOF_STATUSES])))
     .returning()
+  if (!row) {
+    await discard(BUCKETS.verification, [proofPath])
+    throw new AppError('CONFLICT', PROOF_NOT_NEEDED)
+  }
   await audit({ actorId: viewer.id, action: 'team.proof_uploaded', entityType: 'team', entityId: viewer.team.id })
   return { profile: toProfile(row), replaced: [before?.proofPath], published: [proofPath] }
 }

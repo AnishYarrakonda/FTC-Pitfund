@@ -32,7 +32,7 @@ const draftContentSchema = z.object({
     .array(
       z.object({
         questionId: z.string().min(1).max(100),
-        answer: z.string().max(MAX_ANSWER_LENGTH, `Keep each answer under ${MAX_ANSWER_LENGTH.toLocaleString()} characters`),
+        answer: z.string().max(MAX_ANSWER_LENGTH, `Keep each answer under ${MAX_ANSWER_LENGTH.toLocaleString('en-US')} characters`),
       }),
     )
     .max(MAX_QUESTIONS),

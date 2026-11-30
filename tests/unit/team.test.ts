@@ -8,6 +8,8 @@ import {
   createTeam as createTeamForViewer,
   decideJoinRequest,
   finalizeDeck,
+  finalizeTeamProof,
+  getTeamSetup,
   leaveTeam,
   listPendingJoinRequests,
   lookupTeamNumber,
@@ -16,6 +18,8 @@ import {
   transferTeamOwnership,
   updateTeamProfile,
 } from '@/lib/server/data/teams'
+import { createCompany } from '@/lib/server/data/company'
+import { acceptInvite, createInvite } from '@/lib/server/data/invites'
 import { getDb } from '@/lib/server/db'
 import { mapDbError } from '@/lib/server/result'
 import { teamJoinRequests, teamMembers, teams, users } from '@/lib/server/schema'
@@ -199,6 +203,67 @@ describe('join requests', () => {
       await expectAppError(requestToJoinTeam(await viewerOf(joiner.id), team.id), 'FORBIDDEN', { message: /Accept the Terms/ })
       await getDb().update(users).set({ acceptedTermsAt: new Date() }).where(eq(users.id, joiner.id))
       await expect(requestToJoinTeam(await viewerOf(joiner.id), team.id)).resolves.toMatchObject({ team: { id: team.id } })
+    }),
+  )
+})
+
+describe('setup checklist', () => {
+  it(
+    'counts the team’s members and its open invites',
+    dbTest(async () => {
+      const team = await createTeam({ status: 'approved' })
+      const owner = await coachOn(team)
+      expect(await getTeamSetup(owner)).toMatchObject({ memberCount: 1, pendingInvites: 0 })
+      await createInvite(owner, { kind: 'team', id: team.id }, (await createUser()).email)
+      await coachOn(team)
+      expect(await getTeamSetup(owner)).toMatchObject({ memberCount: 2, pendingInvites: 1 })
+      // Another team's invite isn't counted.
+      const other = await createTeam({ status: 'approved' })
+      await createInvite(await coachOn(other), { kind: 'team', id: other.id }, (await createUser()).email)
+      expect(await getTeamSetup(owner)).toMatchObject({ pendingInvites: 1 })
+    }),
+  )
+})
+
+describe('verification screenshot', () => {
+  it(
+    'an approved team can’t upload another one: it would sit in the private bucket forever',
+    dbTest(async () => {
+      const team = await createTeam({ status: 'approved' })
+      const coach = await coachOn(team)
+      await expectAppError(finalizeTeamProof(coach, `teams/${team.id}/upload-${crypto.randomUUID()}.webp`), 'CONFLICT', { message: /already approved/ })
+    }),
+  )
+})
+
+describe('one org per person', () => {
+  // The guard's viewer is read when the request starts. Two requests at once (a team in one tab, a company in
+  // another; an invite accepted while a join is approved) each see "no org" in that snapshot, and the two
+  // membership tables have separate unique indexes, so every path re-checks under a lock on the user row.
+  it(
+    'a viewer read before the person joined an org can’t add them to a second one',
+    dbTest(async () => {
+      const listed = (number: number) => ({ status: 'found', source: 'first', record: { number, name: 'Late', city: 'A', state: 'B', country: 'USA' } }) as const
+
+      const onCompany = await createUser()
+      const staleCoach = await viewerOf(onCompany.id)
+      await addSponsorMember((await createSponsor()).id, onCompany.id)
+      const number = 800_000 + Math.floor(Math.random() * 99_999)
+      await expectAppError(createTeamForViewer(staleCoach, { number, name: 'Late', location: 'A, B' }, listed(number)), 'CONFLICT')
+
+      const onTeam = await createUser()
+      const staleRep = await viewerOf(onTeam.id)
+      await addTeamMember((await createTeam()).id, onTeam.id)
+      await expectAppError(createCompany(staleRep, { name: 'Late Co', website: 'https://late.example', yourName: 'P', jobTitle: 'T', linkedin: null }), 'CONFLICT')
+
+      const team = await createTeam({ status: 'approved' })
+      const owner = await coachOn(team)
+      const invitee = await createUser()
+      const { token } = await createInvite(owner, { kind: 'team', id: team.id }, invitee.email)
+      const staleInvitee = await viewerOf(invitee.id)
+      await addSponsorMember((await createSponsor()).id, invitee.id)
+      await expectAppError(acceptInvite(staleInvitee, token, { acceptsTerms: true }), 'CONFLICT')
+      expect(await getDb().select().from(teamMembers).where(eq(teamMembers.userId, invitee.id))).toHaveLength(0)
     }),
   )
 })
