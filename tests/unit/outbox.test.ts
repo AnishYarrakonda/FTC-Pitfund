@@ -163,6 +163,59 @@ describe('outbox budgets', () => {
       expect(failed.payload).toEqual({ redacted: true })
     }),
   )
+
+  // The Send Email hook enqueues and then sends, so a drain running at that moment can pick the code up
+  // first. A crashed hook leaves it `sending` for the drain to reclaim. Either way it must not wait.
+  it(
+    'a drain never defers a sign-in code: at the hard limit it fails',
+    dbTest(async () => {
+      await clean()
+      await fillSent(100, at(-2 * HOUR))
+      const fake = fakeTransport()
+      const auth = await enqueueEmail({ to: 'm@pitfund.test', template: 'login-code', data: { code: '222222' }, priority: 0, now: T0 })
+      expect(await drainOutbox({ now: T0, transport: fake.transport })).toMatchObject({ claimed: 1, deferred: 0, failed: 1 })
+      expect(fake.calls()).toBe(0)
+      expect(await row(auth.id)).toMatchObject({ status: 'failed', payload: { redacted: true } })
+    }),
+  )
+
+  it(
+    'a drain never retries a sign-in code after a transient error',
+    dbTest(async () => {
+      await clean()
+      const fake = fakeTransport(() => {
+        throw new TransportError('rate_limit_exceeded: slow down', 'transient', 429)
+      })
+      const auth = await enqueueEmail({ to: 'n@pitfund.test', template: 'login-code', data: { code: '333333' }, priority: 0, now: T0 })
+      expect(await drainOutbox({ now: T0, transport: fake.transport })).toMatchObject({ retried: 0, failed: 1 })
+      expect(await row(auth.id)).toMatchObject({ status: 'failed', attempts: 1, payload: { redacted: true } })
+    }),
+  )
+
+  it(
+    'a sign-in code stuck past its 10 minutes is failed, not sent',
+    dbTest(async () => {
+      await clean()
+      const fake = fakeTransport()
+      const auth = await enqueueEmail({ to: 'o@pitfund.test', template: 'login-code', data: { code: '444444' }, priority: 0, now: T0 })
+      await getDb().update(emailOutbox).set({ status: 'sending', updatedAt: T0 }).where(eq(emailOutbox.id, auth.id))
+      expect(await drainOutbox({ now: at(11 * MIN), transport: fake.transport })).toMatchObject({ sent: 0, failed: 1 })
+      expect(fake.calls()).toBe(0)
+      expect(await row(auth.id)).toMatchObject({ status: 'failed', lastError: 'Sign-in code expired before it was sent', payload: { redacted: true } })
+    }),
+  )
+
+  it(
+    'sendNow reports a code a drain already sent as sent',
+    dbTest(async () => {
+      await clean()
+      const fake = fakeTransport()
+      const auth = await enqueueEmail({ to: 'p@pitfund.test', template: 'login-code', data: { code: '555555' }, priority: 0, now: T0 })
+      await drainOutbox({ now: T0, transport: fake.transport })
+      expect(await sendNow(auth.id, { now: T0, transport: fake.transport })).toBe('sent')
+      expect(fake.calls()).toBe(1)
+    }),
+  )
 })
 
 describe('outbox retries and failures', () => {
