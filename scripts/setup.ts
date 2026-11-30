@@ -164,7 +164,7 @@ function mergeEnvLocal(existing: Map<string, string>, stack: Map<string, string>
  */
 const BUCKETS: Record<string, { public: boolean; allowedMimeTypes: string[] }> = {
   public: { public: true, allowedMimeTypes: ['application/pdf', 'image/webp', 'image/png', 'image/jpeg'] },
-  staging: { public: false, allowedMimeTypes: ['application/pdf', 'image/*'] },
+  staging: { public: false, allowedMimeTypes: ['application/pdf', 'image/webp', 'image/png', 'image/jpeg'] },
   verification: { public: false, allowedMimeTypes: ['image/webp', 'image/png', 'image/jpeg'] },
 }
 
