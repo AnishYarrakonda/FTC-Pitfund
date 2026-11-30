@@ -12,7 +12,8 @@ import { audit } from '../audit'
 import { getDb } from '../db'
 import { lookupFtcTeam, type FtcLookup } from '../ftc-records'
 import { AppError } from '../result'
-import { invites, sponsorMembers, teamJoinRequests, teamMembers, teams, users } from '../schema'
+import { invites, teamJoinRequests, teamMembers, teams, users } from '../schema'
+import { lockPersonWithNoOrg } from './membership'
 import { BUCKETS, promoteFromStaging, publicUrl, uploadObject } from '../storage'
 import {
   assertOwnStagingPath,
@@ -81,6 +82,7 @@ export async function createTeam(viewer: Viewer, input: CreateTeamData, record: 
   if (record.status === 'not_found') {
     throw new AppError('VALIDATION', `FIRST doesn't list an FTC team ${input.number}. Check the number, or pick your team from the list.`, { field: 'number' })
   }
+  await lockPersonWithNoOrg(viewer.id)
   const recordStatus = record.status === 'found' ? 'matched' : 'unchecked'
   const country = input.country ?? (record.status === 'found' ? record.record.country : null)
 
@@ -346,8 +348,7 @@ export async function decideJoinRequest(viewer: TeamViewer, requestId: string, d
   const [person] = await db.select({ name: users.name, email: users.email }).from(users).where(eq(users.id, request.userId))
   const name = person?.name || person?.email || 'That person'
   if (decision === 'approve') {
-    const [company] = await db.select({ n: count() }).from(sponsorMembers).where(eq(sponsorMembers.userId, request.userId))
-    if (Number(company?.n ?? 0) > 0) throw new AppError('CONFLICT', `${name} has since joined a company, so they can’t join a team.`)
+    await lockPersonWithNoOrg(request.userId, `${name} has since joined a company or another team, so they can’t join this one.`)
     await db.insert(teamMembers).values({ teamId: viewer.team.id, userId: request.userId })
   }
   await audit({
