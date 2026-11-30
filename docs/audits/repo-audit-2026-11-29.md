@@ -76,22 +76,24 @@ Mailpit) was down. DB-backed Vitest, `security:scan`, `e2e`, `qa` and `perf` cou
 | F08 | fixed | `1f52263` | Refused before storage and in the conditional update; a lost race discards the object |
 | F09 | fixed | `1f52263` | `approveTeam` reads `proof_path` after its locking status update |
 | F10 | fixed | `1f52263` | Verification objects stored with `max-age=0` (checked on local storage: public `max-age=31536000`, verification `max-age=0`) |
-| F11 | skipped | — | Moving `pg_trgm` out of `public` in production needs a custom migration that keeps the GIN index's opclass working. Low impact (no data reachable). Do it with F22 |
-| F12 | partly fixed | `50e1a9f` | `createReport` now requires `approved`. The lookup half goes with D4, since the join flow depends on it |
+| F11 | skipped | — | Moving `pg_trgm` out of `public` changes the live database's search index and extension, for no reachable data (anon and authenticated hold no grants). Not worth the risk to directory search; revisit with F22 if the schema ever exposes functions |
+| F12 | fixed | `50e1a9f`, `752cf55` | `createReport` requires `approved`. The team lookup shows only number and name for a team that isn't approved |
 | F13 | fixed | `f603c5d` | Local bucket updated and verified (SVG refused, WebP accepted). **Production needs `npm run provision:supabase`** |
 | F14 | skipped | — | Nonces would make every page dynamic under `cacheComponents`. No injection sink exists |
 | F15 | fixed | `cfb62de` | `npm audit --omit=dev`: 0 vulnerabilities. The 4 moderate left are dev-only (drizzle-kit → esbuild) |
-| F16 | skipped | — | Needs a "real component loaded" marker on the lazy triggers. Test-only |
-| F17 | needs-decision | — | Expire every team page on each approval (`TAGS.teams`), or add a sitemap tag. I'd add a `team-pages` tag for the sitemap only |
+| F16 | fixed | `b92592c` | Waits for the real Radix trigger (`data-state`), which the lookalike lacks |
+| F17 | fixed | `8edc3da` | New `team-pages` tag on the sitemap list, expired by every admin team decision |
 | F18 | fixed | `207f33f` | |
 | F19 | fixed | `207f33f` | |
-| F20 | skipped | — | New skeletons are UI work, and the rule conflicts with `/login` being static by design. Narrow the rule or add skeletons for `/t/[number]` and `/invite/[token]` |
-| F21 | skipped | — | A dedicated `RECEIPT_SECRET` needs adding on Vercel through provisioning |
-| F22 | skipped | — | Widening the RLS test to `routine_privileges` fails until F11 is done. Do them together |
-| F23 | skipped | — | Removing a tested guard is cleanup beyond the finding |
+| F20 | fixed (rule) | `f98c391` | Rule narrowed. `/t/[number]` must not get a `loading.tsx` (it would turn the dev 404 into a streamed 200), and `/invite/[token]` already has inline Suspense |
+| F21 | skipped | — | A new `RECEIPT_SECRET` would void every upload receipt issued before the deploy, mid-upload. Low value: the current key never leaves the server |
+| F22 | skipped | — | Widening the RLS test to `routine_privileges` fails while `pg_trgm` sits in `public` (F11) |
+| F23 | fixed | `f98c391` | Doc comment corrected; the guard is kept (the authz matrix tests it) |
 | F24 | fixed | `86bb6de` | |
 
-### Needs decision (not patching)
+### Needs decision
+
+Decided 2026-11-30: build the suggestions below. D1 `993ac71` (rejected-pitch banner says when the slot frees up), D2 `14fed77` (renames and new decks from approved orgs in the daily summary), D3 `993ac71` (copy states the midnight-UTC boundary; Terms unchanged), D4 `752cf55` (rejected teams take no join requests).
 
 | ID | Location | Question | What I'd choose |
 | --- | --- | --- | --- |
