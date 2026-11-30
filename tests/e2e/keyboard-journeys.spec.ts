@@ -176,7 +176,8 @@ test.describe('the top bar', () => {
       const trigger = page.getByRole('button', { name })
       await tabTo(page, trigger)
       // The lookalike button is swapped for the real one when its chunk loads; focus used to fall to <body>.
-      await page.waitForTimeout(500)
+      // Only the real Radix trigger carries data-state, so wait for it rather than for a fixed time.
+      await expect(trigger).toHaveAttribute('data-state', 'closed')
       await expect(trigger).toBeFocused()
       await page.keyboard.press('Enter')
       await expect(page.getByRole(role).first()).toBeVisible()
