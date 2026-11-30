@@ -11,7 +11,7 @@ Mailpit) was down. DB-backed Vitest, `security:scan`, `e2e`, `qa` and `perf` cou
 
 | Critical | High | Medium | Low | Nit | Needs-decision |
 | --- | --- | --- | --- | --- | --- |
-| 1 | 1 | 5 | 12 | 8 | 4 |
+| 1 | 1 | 5 | 13 | 8 | 4 |
 
 ## Top 10 risks
 
@@ -64,6 +64,7 @@ Mailpit) was down. DB-backed Vitest, `security:scan`, `e2e`, `qa` and `perf` cou
 | F25 | medium | scripts | `scripts/db-migrate.ts`; `scripts/provision/{supabase,resend,vercel}.ts` | Found 2026-11-30. The entry check `import.meta.url === \`file://${process.argv[1]}\`` never matches when the checkout path has a space (it is percent-encoded in the URL), so these scripts exited 0 without doing anything | `npm run db:migrate` and `npm run provision*` silently did nothing from this checkout (`Exodius FTC`) | `scripts/lib/is-main.ts` compares `pathToFileURL(resolve(argv[1]))` |
 | F26 | low | storage config | `scripts/provision/supabase.ts:180`; `scripts/setup.ts:180` | Found 2026-11-30. Buckets were created with `fileSizeLimit: '10MB'`, which Storage reads as 10,000,000 bytes; the app accepts decks up to `MAX_PDF_BYTES` = 10 MiB (10,485,760). Provision compared against 10 MiB, so it never converged | A deck of 10,000,001–10,485,760 bytes passed the app's check and failed at upload | Pass `MAX_PDF_BYTES` in provision and setup |
 | F27 | medium | tooling | `next.config.ts` (`experimental`) | Found 2026-11-30, caused by F01's upgrade. A `next dev` started over the Turbopack cache an earlier dev server left in `.next/dev/cache/turbopack` bumps its HMR version on every render; Next 16.4 added a check that reloads any page subscribing with a stale version ("HMR hash mismatch") | The first dev-server pages reload in a loop (279 reloads of `/login` in 12 s). QA's `/dev` and `/dev/ui` failed on CI after E2E had warmed the cache, and the first ~15 local E2E tests failed the same way | `experimental.turbopackFileSystemCacheForDev: false` until Next fixes the restore |
+| F28 | low | a11y | `lib/client/lazy.ts` `refocus` | Found 2026-11-30 once F27 made every dev server cold. `refocus` tried for three frames and counted the still-mounted lookalike as "focus moved on", so a real trigger committed later than that left focus on `<body>` | A keyboard user who Tabs to the bell, account menu or mobile nav before its chunk arrives loses focus, and Enter does nothing (on a slow load) | Wait for the lookalike to leave the document, then focus its replacement |
 
 ### Phase 2 outcomes
 
@@ -96,6 +97,7 @@ Mailpit) was down. DB-backed Vitest, `security:scan`, `e2e`, `qa` and `perf` cou
 | F25 | fixed | `41f2029` | `npm run db:migrate` now prints "Migrations applied to 127.0.0.1"; provision dry runs plan real work. Unit test covers a path with a space |
 | F26 | fixed | `3976e3f` | Production buckets set to 10,485,760 bytes on 2026-11-30 (targeted update, read back); `provision:supabase --dry-run` now reports all three buckets as configured |
 | F27 | fixed | `8af8771` | On PR 17's branch. Over a stale cache, three dev restarts with the fix kept `hmrVersion` at 0 with one load per page. A CI diagnostic (E2E, then the QA demo project, with `hmrVersion` logged every 10 s) showed it at 0 until `/dev` first rendered, then rising ~3/s |
+| F28 | fixed | `cfc4fd1` | `keyboard-journeys` focus test on a cold dev server: 2 of 3 runs failed before, 3 of 3 passed after (with `mobile.spec.ts`, 8/8 each run). First-load JS budgets still met |
 
 ### Needs decision
 
