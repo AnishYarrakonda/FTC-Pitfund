@@ -1,5 +1,7 @@
 import 'server-only'
 
+import { createHash, timingSafeEqual } from 'node:crypto'
+
 import { Webhook } from 'standardwebhooks'
 
 /**
@@ -20,4 +22,15 @@ export function verifyWebhook<T>(secret: string | undefined, body: string, heade
   } catch {
     return null
   }
+}
+
+/**
+ * `Authorization: Bearer <secret>` for the callers that are machines, not people (Vercel Cron, the seed
+ * script). Compared as SHA-256 digests in constant time, so neither length nor content leaks through timing.
+ * Fails closed when the secret is unset.
+ */
+export function hasBearerSecret(request: Request, secret: string | undefined): boolean {
+  if (!secret) return false
+  const digest = (value: string) => createHash('sha256').update(value).digest()
+  return timingSafeEqual(digest(request.headers.get('authorization') ?? ''), digest(`Bearer ${secret}`))
 }

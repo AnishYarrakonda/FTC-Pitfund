@@ -38,8 +38,9 @@ const DEV_ONLY: PublicEntry = {
   calls: [{ name: 'assertDevTools', from: '@/lib/server/dev' }],
 }
 const CRON_BEARER: PublicEntry = {
-  reason: 'Called by Vercel Cron / scripts, not people; requires Bearer CRON_SECRET and fails closed when unset.',
-  patterns: [/const secret = env\(\)\.CRON_SECRET/, /if \(!secret \|\| request\.headers\.get\('authorization'\) !== `Bearer \$\{secret\}`\)/],
+  reason: 'Called by Vercel Cron / scripts, not people; requires Bearer CRON_SECRET (constant-time) and fails closed when unset.',
+  calls: [{ name: 'hasBearerSecret', from: '@/lib/server/webhooks' }],
+  patterns: [/const authorized = hasBearerSecret\(request, env\(\)\.CRON_SECRET\)/, /if \(!authorized\)/],
 }
 const OWN_SESSION_SIGN_OUT: PublicEntry = {
   reason: "Signs the caller out of their own session only (cookie-bound client); there is no one else's data to reach.",
