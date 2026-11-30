@@ -8,6 +8,7 @@
  */
 import { apiClient, config, did, dryRun, fail, finish, getValue, heading, info, plan, saveValue, skip, ownerEmail, waitOn, type Api } from './lib'
 import { findProject, upsertEnv, vercelToken } from './vercel-api'
+import { isMain } from '../lib/is-main'
 
 type Domain = { id: string; name: string; status: string; region: string; records?: Array<{ record: string; name: string; type: string; value: string; priority?: number; status: string }> }
 type Webhook = { id: string; endpoint: string; events: string[]; status: string; signing_secret?: string }
@@ -111,7 +112,7 @@ export async function provisionResend() {
   ])
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMain(import.meta.url)) {
   provisionResend().then(
     () => finish('provision:resend'),
     (e) => finish('provision:resend', e),

@@ -38,6 +38,7 @@ import {
   type Stage,
 } from './lib'
 import { vercelScope, vercelToken } from './vercel-api'
+import { isMain } from '../lib/is-main'
 
 type Project = { id: string; ref: string; name: string; region: string; status: string; organization_slug?: string }
 type ApiKey = { id: string; name: string; type: 'legacy' | 'publishable' | 'secret' | null; api_key: string | null }
@@ -353,7 +354,7 @@ export async function provisionSupabase() {
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMain(import.meta.url)) {
   provisionSupabase().then(
     () => finish('provision:supabase'),
     (e) => finish('provision:supabase', e),

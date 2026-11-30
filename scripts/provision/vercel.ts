@@ -33,6 +33,7 @@ import {
   type Stage,
 } from './lib'
 import { findProject, upsertEnv, vercelScope, warnIfNotTeamAccount, type EnvVar, type VercelProject } from './vercel-api'
+import { isMain } from '../lib/is-main'
 
 const KEY = (stage: Stage, name: string) => `SUPABASE_${stage.toUpperCase()}_${name}`
 
@@ -249,7 +250,7 @@ export async function provisionVercel() {
   await deploy((await findProject()) ?? project, envChanged)
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMain(import.meta.url)) {
   provisionVercel().then(
     () => finish('provision:vercel'),
     (e) => finish('provision:vercel', e),
