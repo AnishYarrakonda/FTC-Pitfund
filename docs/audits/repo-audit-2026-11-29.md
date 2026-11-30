@@ -11,7 +11,7 @@ Mailpit) was down. DB-backed Vitest, `security:scan`, `e2e`, `qa` and `perf` cou
 
 | Critical | High | Medium | Low | Nit | Needs-decision |
 | --- | --- | --- | --- | --- | --- |
-| 1 | 1 | 3 | 11 | 8 | 4 |
+| 1 | 1 | 4 | 12 | 8 | 4 |
 
 ## Top 10 risks
 
@@ -61,6 +61,8 @@ Mailpit) was down. DB-backed Vitest, `security:scan`, `e2e`, `qa` and `perf` cou
 | F22 | nit | tests | `tests/unit/season-and-schema.test.ts:86-101`; `drizzle/0001_rls_lockdown.sql:6` | The RLS test checks only `relkind = 'r'` and table grants. The migration comment names a nonexistent `tests/unit/rls.test.ts` | A future view, partitioned table or function grant would pass | Check `relkind in ('r','p','v','m')` and `routine_privileges`. This also covers F11 |
 | F23 | nit | dead code | `lib/server/authz.ts:131` | `requireNoOrg` is used only by tests. The doc says it checks "no pending join request", but it doesn't | Misleading guard | Use it in the org-creation actions as part of F05, or delete it |
 | F24 | nit | email | `lib/server/email/outbox.ts:280-287` | `markBounced` doesn't set `updatedAt` | The System page sorts and ages by `updatedAt` | Set `updatedAt: new Date()` |
+| F25 | medium | scripts | `scripts/db-migrate.ts`; `scripts/provision/{supabase,resend,vercel}.ts` | Found 2026-11-30. The entry check `import.meta.url === \`file://${process.argv[1]}\`` never matches when the checkout path has a space (it is percent-encoded in the URL), so these scripts exited 0 without doing anything | `npm run db:migrate` and `npm run provision*` silently did nothing from this checkout (`Exodius FTC`) | `scripts/lib/is-main.ts` compares `pathToFileURL(resolve(argv[1]))` |
+| F26 | low | storage config | `scripts/provision/supabase.ts:180`; `scripts/setup.ts:180` | Found 2026-11-30. Buckets were created with `fileSizeLimit: '10MB'`, which Storage reads as 10,000,000 bytes; the app accepts decks up to `MAX_PDF_BYTES` = 10 MiB (10,485,760). Provision compared against 10 MiB, so it never converged | A deck of 10,000,001–10,485,760 bytes passed the app's check and failed at upload | Pass `MAX_PDF_BYTES` in provision and setup |
 
 ### Phase 2 outcomes
 
@@ -78,7 +80,7 @@ Mailpit) was down. DB-backed Vitest, `security:scan`, `e2e`, `qa` and `perf` cou
 | F10 | fixed | `1f52263` | Verification objects stored with `max-age=0` (checked on local storage: public `max-age=31536000`, verification `max-age=0`) |
 | F11 | skipped | — | Moving `pg_trgm` out of `public` changes the live database's search index and extension, for no reachable data (anon and authenticated hold no grants). Not worth the risk to directory search; revisit with F22 if the schema ever exposes functions |
 | F12 | fixed | `50e1a9f`, `752cf55` | `createReport` requires `approved`. The team lookup shows only number and name for a team that isn't approved |
-| F13 | fixed | `f603c5d` | Local bucket updated and verified (SVG refused, WebP accepted). **Production needs `npm run provision:supabase`** |
+| F13 | fixed | `f603c5d` | Local bucket updated and verified (SVG refused, WebP accepted). Production `staging` updated on 2026-11-30 with a targeted bucket update (not the full provision, which would also push the auth hook secret) and read back: `application/pdf, image/webp, image/png, image/jpeg` |
 | F14 | skipped | — | Nonces would make every page dynamic under `cacheComponents`. No injection sink exists |
 | F15 | fixed | `cfb62de` | `npm audit --omit=dev`: 0 vulnerabilities. The 4 moderate left are dev-only (drizzle-kit → esbuild) |
 | F16 | fixed | `b92592c` | Waits for the real Radix trigger (`data-state`), which the lookalike lacks |
@@ -90,6 +92,8 @@ Mailpit) was down. DB-backed Vitest, `security:scan`, `e2e`, `qa` and `perf` cou
 | F22 | skipped | — | Widening the RLS test to `routine_privileges` fails while `pg_trgm` sits in `public` (F11) |
 | F23 | fixed | `f98c391` | Doc comment corrected; the guard is kept (the authz matrix tests it) |
 | F24 | fixed | `86bb6de` | |
+| F25 | fixed | `2371151` | `npm run db:migrate` now prints "Migrations applied to 127.0.0.1"; provision dry runs plan real work. Unit test covers a path with a space |
+| F26 | fixed | `9d2083d` | Production buckets set to 10,485,760 bytes on 2026-11-30 (targeted update, read back); `provision:supabase --dry-run` now reports all three buckets as configured |
 
 ### Needs decision
 
