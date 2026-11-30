@@ -76,6 +76,10 @@ Anish does not click through the app. Agents verify everything with these comman
 - Tag expiry has one-second resolution: an entry cached in the same second as `revalidateTag(tag, { expire: 0 })` can survive
   it, so tests wait 1 s after warming a page before expiring.
 - Don't `npm run build` while `npm run dev` is up during an E2E run: it rewrites `.next` and can blank the dev server mid-test.
+  `pkill -f "next dev"` leaves its `next-server` child listening on :3000 (and Playwright reuses it locally); kill both.
+- The Turbopack dev cache is off (`turbopackFileSystemCacheForDev: false` in `next.config.ts`). With it on, Next 16.4 reloads
+  dev-server pages in a loop ("HMR hash mismatch") whenever `next dev` starts over an earlier server's cache: QA's `/dev`
+  routes and the first E2E tests fail with "Execution context was destroyed". Re-enable it only after checking a restart.
 - Lighthouse's default simulated throttling is unreliable on a local server (LCP swings ±500 ms), so `npm run perf` applies real
   Slow 4G. Keep the LCP element in the static shell with `fetchPriority="high"`, and don't preload the web font.
 
