@@ -134,6 +134,22 @@ Decided 2026-11-30: build the suggestions below. D1 `4c3dc93` (rejected-pitch ba
 
 ## Gate results
 
+### Follow-ups (2026-11-30, branch `audit/followups-2026-11-30`)
+
+PR 17 (phases 1–3 plus F27) merged to `main` as `6f561a0` once CI was green, and production deployed. Live checks after the deploy:
+`/api/health` 200 with the database up, `/`, `/login`, `/sitemap.xml` 200, `/dev` 404, and `/t/99999` the soft 404 (200 + not-found
+page + `noindex`) the production build is meant to serve.
+
+Local gate on the follow-up branch (DB host `127.0.0.1` confirmed first):
+
+| Gate | Result | Output summary |
+| --- | --- | --- |
+| `npm run check` | **pass** | Vitest 194 passed |
+| `npm run build`, `security:scan`, `email:preview`, `knip` | **pass** | |
+| `npm run e2e` | **pass after fix** | 87/88 in 3.1 min (the reload loop had pushed earlier runs past 9 min). The one failure was F28, fixed in `cfc4fd1` and rerun on cold dev servers: keyboard and mobile specs 8/8, three runs |
+| `npm run qa` | **pass** | 603 passed, 0 of 600 with failures, `/dev` and `/dev/ui` included |
+| `npm run perf` | **pass** | Every budget met, rechecked (bundles) after `cfc4fd1` |
+
 ### Phase 3 (after patching, `86bb6de`)
 
 Run on 2026-11-29 against the local stack (`npm run setup`; DB host confirmed `127.0.0.1` before each DB-touching command).
