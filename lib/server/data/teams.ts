@@ -40,20 +40,33 @@ export type WelcomeLookup =
   | FtcLookup
   | {
       status: 'on_pitfund'
-      team: { id: string; number: number; name: string; location: string | null; logoUrl: string | null; suspended: boolean }
+      /** `closed`: suspended or rejected, so it takes no join requests. */
+      team: { id: string; number: number; name: string; location: string | null; logoUrl: string | null; closed: boolean }
     }
 
-/** "Is this your team?": already on FTC Pitfund, or what FIRST records say. Never throws for outages. */
+/**
+ * "Is this your team?": already on FTC Pitfund, or what FIRST records say. Never throws for outages.
+ * Any signed-in person can ask, so a team that isn't approved shows only its number and name (enough
+ * for a co-coach to recognise it and ask to join), never the profile it hasn't been reviewed with.
+ */
 export async function lookupTeamNumber(number: number, options: Parameters<typeof lookupFtcTeam>[1] = {}): Promise<WelcomeLookup> {
   const [existing] = await getDb()
-    .select({ id: teams.id, number: teams.number, name: teams.name, location: teams.location, logoPath: teams.logoPath, suspendedAt: teams.suspendedAt })
+    .select({ id: teams.id, number: teams.number, name: teams.name, location: teams.location, logoPath: teams.logoPath, status: teams.status, suspendedAt: teams.suspendedAt })
     .from(teams)
     .where(eq(teams.number, number))
     .limit(1)
   if (existing) {
+    const approved = existing.status === 'approved'
     return {
       status: 'on_pitfund',
-      team: { ...existing, logoUrl: publicUrl(existing.logoPath), suspended: Boolean(existing.suspendedAt) },
+      team: {
+        id: existing.id,
+        number: existing.number,
+        name: existing.name,
+        location: approved ? existing.location : null,
+        logoUrl: approved ? publicUrl(existing.logoPath) : null,
+        closed: Boolean(existing.suspendedAt) || existing.status === 'rejected',
+      },
     }
   }
   return lookupFtcTeam(number, options)
@@ -168,9 +181,12 @@ export async function updateTeamProfile(
   viewer: TeamViewer,
   input: { name: string; location: string; summary: string | null; website: string | null; instagram: string | null },
 ) {
+  const [previous] = await getDb().select({ name: teams.name }).from(teams).where(eq(teams.id, viewer.team.id)).limit(1)
   const [row] = await getDb().update(teams).set(input).where(eq(teams.id, viewer.team.id)).returning()
   if (!row) throw new AppError('NOT_FOUND', "That team doesn't exist or you're not on it.")
-  await audit({ actorId: viewer.id, action: 'team.profile_updated', entityType: 'team', entityId: row.id, data: { fields: Object.keys(input) } })
+  // `fields` is every field the form saved; `renamed` is the one change the admin digest reports (lib/server/digest.ts).
+  const renamed = previous && previous.name !== row.name ? { from: previous.name, to: row.name } : null
+  await audit({ actorId: viewer.id, action: 'team.profile_updated', entityType: 'team', entityId: row.id, data: { fields: Object.keys(input), ...(renamed ? { renamed } : {}) } })
   return toProfile(row)
 }
 
@@ -308,12 +324,13 @@ export async function requestToJoinTeam(viewer: Viewer, teamId: string) {
     throw new AppError('CONFLICT', `Cancel your request to join Team ${viewer.pendingJoin.teamNumber} first.`)
   }
   const [team] = await getDb()
-    .select({ id: teams.id, number: teams.number, name: teams.name, suspendedAt: teams.suspendedAt })
+    .select({ id: teams.id, number: teams.number, name: teams.name, status: teams.status, suspendedAt: teams.suspendedAt })
     .from(teams)
     .where(eq(teams.id, teamId))
     .limit(1)
   if (!team) throw new AppError('NOT_FOUND', 'That team isn’t on FTC Pitfund anymore.')
-  if (team.suspendedAt) throw new AppError('FORBIDDEN', `Team ${team.number} can’t accept new members right now. Email ${SUPPORT_EMAIL} for help.`)
+  // A team still in setup or review can take a co-coach; a suspended or rejected one can't.
+  if (team.suspendedAt || team.status === 'rejected') throw new AppError('FORBIDDEN', `Team ${team.number} can’t accept new members right now. Email ${SUPPORT_EMAIL} for help.`)
 
   const [request] = await getDb().insert(teamJoinRequests).values({ teamId, userId: viewer.id }).returning({ id: teamJoinRequests.id })
   await audit({ actorId: viewer.id, action: 'join_request.created', entityType: 'join_request', entityId: request.id, data: { teamId } })

@@ -284,7 +284,7 @@ export function TeamSetup() {
                 {placeLabel(result.team) ? <p className="text-small text-text-tertiary user-text">{placeLabel(result.team)}</p> : null}
               </div>
             </div>
-            {result.team.suspended ? (
+            {result.team.closed ? (
               <p className="text-body text-text-secondary">
                 This team is on FTC Pitfund but can’t accept new members right now. Email {SUPPORT_EMAIL} for help.
               </p>
