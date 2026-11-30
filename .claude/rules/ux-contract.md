@@ -23,7 +23,10 @@ rules: no invented customers, figures or quotes.
 4. Errors sit next to what failed and keep input. Network failure: "Couldn't reach FTC Pitfund. Check your
    connection." + Retry. Unexpected: short message + reference id.
 5. Waits over 1 s say what is happening ("Checking FIRST records…"). No bare spinners.
-6. Every route segment has a `loading.tsx` shaped like the page. Links show `LinkPendingIndicator`.
+6. Every route segment that waits on data has a `loading.tsx` shaped like the page, or an inline `<Suspense>` with a
+   skeleton (`/invite/[token]`). Exempt: static pages (`/login`, `/legal/*`, `/dev`) and `/t/[number]`, which is cached
+   and must not get one (a segment Suspense boundary turns its `next dev` 404 into a streamed 200). Links show
+   `LinkPendingIndicator`.
 7. Irreversible/outward actions use `ConfirmDialog` with a one-sentence consequence (not admin review decisions).
 8. Queued email is stated; quota exhaustion says "Email delivery is delayed until tomorrow…".
 9. Empty states: one sentence + one action. No decorative illustrations.
