@@ -181,8 +181,10 @@ export async function getTeamSetup(viewer: TeamViewer) {
       hasDeck: sql<boolean>`${teams.pdfPath} is not null`,
       hasSummary: sql<boolean>`coalesce(${teams.summary}, '') <> ''`,
       hasLogo: sql<boolean>`${teams.logoPath} is not null`,
-      memberCount: sql<number>`(select count(*)::int from ${teamMembers} where ${teamMembers.teamId} = ${teams.id})`,
-      pendingInvites: sql<number>`(select count(*)::int from ${invites} where ${invites.teamId} = ${teams.id} and ${invites.acceptedAt} is null and ${invites.revokedAt} is null and ${invites.expiresAt} > now())`,
+      // Single-table select: drizzle renders columns unqualified, so the outer column is named literally
+      // (an unqualified "id" would bind to the subquery's own table).
+      memberCount: sql<number>`(select count(*)::int from ${teamMembers} m where m.team_id = "teams"."id")`,
+      pendingInvites: sql<number>`(select count(*)::int from ${invites} i where i.team_id = "teams"."id" and i.accepted_at is null and i.revoked_at is null and i.expires_at > now())`,
     })
     .from(teams)
     .where(eq(teams.id, viewer.team.id))

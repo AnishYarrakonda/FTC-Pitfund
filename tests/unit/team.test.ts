@@ -8,6 +8,7 @@ import {
   createTeam as createTeamForViewer,
   decideJoinRequest,
   finalizeDeck,
+  getTeamSetup,
   leaveTeam,
   listPendingJoinRequests,
   lookupTeamNumber,
@@ -201,6 +202,24 @@ describe('join requests', () => {
       await expectAppError(requestToJoinTeam(await viewerOf(joiner.id), team.id), 'FORBIDDEN', { message: /Accept the Terms/ })
       await getDb().update(users).set({ acceptedTermsAt: new Date() }).where(eq(users.id, joiner.id))
       await expect(requestToJoinTeam(await viewerOf(joiner.id), team.id)).resolves.toMatchObject({ team: { id: team.id } })
+    }),
+  )
+})
+
+describe('setup checklist', () => {
+  it(
+    'counts the team’s members and its open invites',
+    dbTest(async () => {
+      const team = await createTeam({ status: 'approved' })
+      const owner = await coachOn(team)
+      expect(await getTeamSetup(owner)).toMatchObject({ memberCount: 1, pendingInvites: 0 })
+      await createInvite(owner, { kind: 'team', id: team.id }, (await createUser()).email)
+      await coachOn(team)
+      expect(await getTeamSetup(owner)).toMatchObject({ memberCount: 2, pendingInvites: 1 })
+      // Another team's invite isn't counted.
+      const other = await createTeam({ status: 'approved' })
+      await createInvite(await coachOn(other), { kind: 'team', id: other.id }, (await createUser()).email)
+      expect(await getTeamSetup(owner)).toMatchObject({ pendingInvites: 1 })
     }),
   )
 })
