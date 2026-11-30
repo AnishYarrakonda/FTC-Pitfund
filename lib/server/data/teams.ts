@@ -444,7 +444,12 @@ export async function finalizeTeamLogo(viewer: TeamViewer, stagingPath: string) 
  * `verification` bucket: it is a picture of a third-party dashboard with people's names on it, and
  * only an admin ever sees it, through a short-lived signed URL.
  */
+const PROOF_STATUSES = ['draft', 'pending', 'rejected'] as const
+const PROOF_NOT_NEEDED = 'Your team is already approved, so no verification screenshot is needed.'
+
 export async function finalizeTeamProof(viewer: TeamViewer, stagingPath: string) {
+  // Approval deletes the screenshot and nothing deletes one uploaded afterwards, so refuse it up front…
+  if (!(PROOF_STATUSES as readonly string[]).includes(viewer.team.status)) throw new AppError('CONFLICT', PROOF_NOT_NEEDED)
   const prefix = teamPrefix(viewer.team.id)
   assertOwnStagingPath(stagingPath, prefix)
   const bytes = await readStaged(stagingPath)
@@ -452,11 +457,16 @@ export async function finalizeTeamProof(viewer: TeamViewer, stagingPath: string)
   const [before] = await getDb().select({ proofPath: teams.proofPath }).from(teams).where(eq(teams.id, viewer.team.id))
   const proofPath = await publishPrivate(BUCKETS.verification, prefix, 'proof', bytes, kind)
   await discard('staging', [stagingPath])
+  // …and again here, under the row lock, in case an admin approved the team while it uploaded.
   const [row] = await getDb()
     .update(teams)
     .set({ proofPath, proofBytes: bytes.byteLength, proofUploadedAt: new Date() })
-    .where(eq(teams.id, viewer.team.id))
+    .where(and(eq(teams.id, viewer.team.id), inArray(teams.status, [...PROOF_STATUSES])))
     .returning()
+  if (!row) {
+    await discard(BUCKETS.verification, [proofPath])
+    throw new AppError('CONFLICT', PROOF_NOT_NEEDED)
+  }
   await audit({ actorId: viewer.id, action: 'team.proof_uploaded', entityType: 'team', entityId: viewer.team.id })
   return { profile: toProfile(row), replaced: [before?.proofPath], published: [proofPath] }
 }

@@ -8,6 +8,7 @@ import {
   createTeam as createTeamForViewer,
   decideJoinRequest,
   finalizeDeck,
+  finalizeTeamProof,
   getTeamSetup,
   leaveTeam,
   listPendingJoinRequests,
@@ -220,6 +221,17 @@ describe('setup checklist', () => {
       const other = await createTeam({ status: 'approved' })
       await createInvite(await coachOn(other), { kind: 'team', id: other.id }, (await createUser()).email)
       expect(await getTeamSetup(owner)).toMatchObject({ pendingInvites: 1 })
+    }),
+  )
+})
+
+describe('verification screenshot', () => {
+  it(
+    'an approved team can’t upload another one: it would sit in the private bucket forever',
+    dbTest(async () => {
+      const team = await createTeam({ status: 'approved' })
+      const coach = await coachOn(team)
+      await expectAppError(finalizeTeamProof(coach, `teams/${team.id}/upload-${crypto.randomUUID()}.webp`), 'CONFLICT', { message: /already approved/ })
     }),
   )
 })
